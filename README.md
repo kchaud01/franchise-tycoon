@@ -6,15 +6,19 @@ A stadium-district sim driven by your Sleeper fantasy football league.
 
 Open `dist/franchise-tycoon.html` in a browser. Enter a Sleeper username or play the demo league. Nothing to install.
 
-## Ledger / Hot Mic
+## League and Ledger / Hot Mic
 
-The **Ledger / Hot Mic** tab holds your game-day ledger and the league's podcast. Tapping your Broadcast Center on the map opens it on Hot Mic. Its sub-tabs:
+The **League** tab is about everyone. Its sub-tabs:
 
-- **Ledger**: every game day's report and your milestones.
-- **Hot Mic**: an automatic episode after every finished week, plus everything owners have published. In league mode published episodes are shared with the whole league.
-- **Analysis**: who's favoured this week, playoff and last-place odds from 5,000 simulated finishes, franchise values, and your own season.
-- **Create**: make an episode of *Hot Mic*. Pick up to three hosts, the kinds of segment, a length and a tone, tick the storylines you want, and the script is written from your league's real numbers. Edit it, play it, then publish it. The hosts use the most natural voices your browser has: Microsoft Edge's "Natural" voices sound the most human, and on a Mac you can add Premium voices in System Settings › Accessibility › Spoken Content. "Copy Claude's prompt" gives you everything needed to have Claude write the script instead.
+- **This Week**: the Daily Herald, who's favoured in every matchup (live scores while games are on), last week's finals, and rail links.
+- **The Race**: playoff, top-seed and last-place odds from 5,000 simulated finishes, and franchise values. Tap a franchise to visit its city.
 - **Legacy**: champions and top four year by year, trophy case, records book, all-time standings and hall of shame, from your league's past seasons on Sleeper.
+
+The **Ledger / Hot Mic** tab is yours. Tapping your Broadcast Center on the map opens it on Hot Mic. Its sub-tabs:
+
+- **Ledger**: your season at a glance, weekly net, every game day's report and your milestones.
+- **Hot Mic**: an automatic episode after every finished week, plus everything owners have published. In league mode published episodes are shared with the whole league.
+- **Create**: make an episode of *Hot Mic*. Pick up to three hosts, the kinds of segment, a length and a tone, tick the storylines you want, and the script is written from your league's real numbers. Edit it, play it, then publish it. The hosts use the most natural voices your browser has: Microsoft Edge's "Natural" voices sound the most human, and on a Mac you can add Premium voices in System Settings › Accessibility › Spoken Content. "Copy Claude's prompt" gives you everything needed to have Claude write the script instead.
 
 ## League mode
 
