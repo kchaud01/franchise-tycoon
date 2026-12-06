@@ -398,6 +398,8 @@ p.won { margin: 0; }
 .st-el-host { display: flex; align-items: center; gap: 8px; }
 .st-el-host b { width: 52px; flex: none; }
 .st-el-host .btn { flex: none; }
+.st-el-budget { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.st-el-budget input { width: 110px; flex: none; }
 .st-trans { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow: auto; }
 .st-trans button { width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 6px 8px; font-size: 14px; color: #cfd6df; }
 .st-trans li.on button { background: #24304a; color: var(--text); }
@@ -4224,7 +4226,7 @@ p.won { margin: 0; }
       this.cache.forEach((pr) => pr.then((u) => URL.revokeObjectURL(u), () => {})); this.cache.clear();
       try { if (c.key) localStorage.setItem(EL_STORE, JSON.stringify(c)); else localStorage.removeItem(EL_STORE); } catch (e) { /* no storage */ }
     },
-    on() { return hasDOM && typeof fetch === 'function' && !!this.load().key && !this.bad; },
+    on() { return hasDOM && typeof fetch === 'function' && !(C && C.shared) && !!this.load().key && !this.bad; }, // league mode uses the server's voices
     voiceOf(h) { return this.load().voices[h] || HOSTS[h].eleven; },
     req(path, opts) {
       return fetch(EL_API + path, Object.assign({}, opts, { headers: Object.assign({ 'xi-api-key': this.load().key }, opts && opts.headers) })).then((r) => {
@@ -4268,7 +4270,50 @@ p.won { margin: 0; }
       return /quota|credit/i.test(m) ? 'Your ElevenLabs credits are used up for this month, so the hosts are back on the other voices.' : e && e.status === 401 ? 'ElevenLabs refused the key (' + m + '). Check it, and that it may use Text to Speech.' : m;
     },
   };
+  const num = (n) => Math.round(+n || 0).toLocaleString('en-US');
+  const epChars = (ep) => ep.lines.reduce((a, l) => a + l.t.length, 0);
+  const voiceSel = (h, cur, id, act) => {
+    const opts = Eleven.list || EL_STOCK, list = opts.some((o) => o[0] === cur) ? opts : [[cur, 'Voice ' + cur]].concat(opts);
+    return '<label class="st-el-host"><b style="color:' + HOSTS[h].color + '">' + esc(HOSTS[h].short) + '</b><select id="' + id + h + '" aria-label="' + esc(HOSTS[h].short) + '\'s voice">' + list.map((o) => '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select><button class="btn ghost small" data-sa="' + act + '" data-v="' + h + '">▶ Test</button></label>';
+  };
+  /** League mode: the commissioner's card for the server's ElevenLabs voices. The key lives on the server. */
+  function leagueVoiceHTML() {
+    const V = C.voice && C.voice();
+    if (!V) return '';
+    const head = '<details class="card st-el"' + (ui.elOpen ? ' open' : '') + '><summary><b>🎧 League voices (ElevenLabs)</b> <span class="fine">' + (V.ready ? num(V.left) + ' characters left this month' : 'not set up') + '</span></summary>';
+    if (!V.ready) return head + '<p class="fine">The league server has no ElevenLabs key, so episodes play with each owner\'s browser voices. Whoever runs the server sets ELEVENLABS_API_KEY and restarts it (the README shows how). The key stays on the server.</p></details>';
+    return head + '<p class="fine">Pick a voice for each host. An episode is voiced once on the server and every owner plays the same audio, so listening costs nothing. ' + num(V.used) + ' of ' + num(V.budget) + ' characters used this month (resets on the 1st).</p>' +
+      '<div class="st-el-hosts">' + Object.keys(HOSTS).map((h) => voiceSel(h, V.voices[h] || HOSTS[h].eleven, 'st-lv-', 'lvTest')).join('') + '</div>' +
+      '<div class="row"><select id="st-lv-model" aria-label="Model">' + Object.keys(EL_MODELS).map((m) => '<option value="' + m + '"' + (m === V.model ? ' selected' : '') + '>' + EL_MODELS[m] + '</option>').join('') + '</select>' +
+      '<label class="st-el-budget">Monthly budget <input id="st-lv-budget" type="number" min="0" max="1000000" step="500" value="' + (+V.budget || 0) + '"> characters</label></div>' +
+      '<div class="row"><button class="btn primary small" data-sa="lvSave">Save</button><button class="btn ghost small" data-sa="lvLoad">Load my voices</button></div>' +
+      '<p class="fine st-el-msg" role="status">' + esc(ui.elMsg || '') + '</p></details>';
+  }
+  /** League mode, commissioner only: publish this week's draft, or voice a published episode. */
+  function producerHTML(ep) {
+    if (!C.shared || !C.producer) return '';
+    const V = C.voice && C.voice(), can = !!(V && V.ready), need = epChars(ep);
+    const cost = can ? '<p class="fine">Voicing reads ' + num(need) + ' characters; ' + num(V.left) + ' are left this month.</p>' : '';
+    const box = (body) => '<div class="card st-prod"><h3>🎙 For the league</h3>' + body + '<p class="fine st-prod-msg" role="status">' + esc(ui.prodMsg || '') + '</p></div>';
+    if (ep.draft) return box('<p class="fine">This week\'s draft. Only you can hear it until you publish it; then every owner finds it on Hot Mic.</p>' + cost +
+      '<div class="row">' + (can ? '<button class="btn primary" data-sa="pubAuto" data-v="voice">🎧 Publish and voice it</button>' : '') + '<button class="btn ' + (can ? 'ghost' : 'primary') + '" data-sa="pubAuto">⬆ Publish' + (can ? ' without voices' : ' for the league') + '</button></div>');
+    if (!ep.pub) return '';
+    const st = ep.voice && ep.voice.status;
+    if (st === 'working') return box('<p>Voicing with ElevenLabs… ' + (ep.voice.done || 0) + ' of ' + ep.voice.n + ' lines. Owners hear it as soon as it is done.</p>');
+    if (st === 'ready') return box('<p class="fine">Voiced with ElevenLabs. Every owner hears these voices.</p>' + (can ? '<div class="row"><button class="btn ghost small" data-sa="voiceEp">Voice it again (' + num(need) + ' characters)</button></div>' : ''));
+    return box((st === 'failed' ? '<p class="fine">Voicing failed: ' + esc(ep.voice.error || '') + '</p>' : '<p class="fine">Not voiced yet: owners hear their own browser\'s voices.</p>') + cost +
+      (can ? '<div class="row"><button class="btn primary" data-sa="voiceEp">🎧 ' + (st === 'failed' ? 'Try again' : 'Voice it with ElevenLabs') + '</button></div>' : ''));
+  }
+  function schedulePoll() { // while the server is voicing, check back every few seconds
+    clearTimeout(ui.poll);
+    if (!C.shared || !C.refresh || !(C.published() || []).some((e) => e.voice && e.voice.status === 'working')) return;
+    ui.poll = setTimeout(() => Promise.resolve(C.refresh()).then(() => {
+      if (!el || !el.isConnected) return;
+      if (ui.tab === 'episodes' && !(player && player.on)) { ui.keepScroll = true; render(); } else schedulePoll();
+    }, schedulePoll), 3000);
+  }
   function elevenHTML() {
+    if (C && C.shared) return C.producer ? leagueVoiceHTML() : '';
     const c = Eleven.load(), opts = Eleven.list || EL_STOCK;
     const sel = (h) => { const cur = Eleven.voiceOf(h), list = opts.some((o) => o[0] === cur) ? opts : [[cur, 'Voice ' + cur]].concat(opts); return '<label class="st-el-host"><b style="color:' + HOSTS[h].color + '">' + esc(HOSTS[h].short) + '</b><select id="st-el-' + h + '" aria-label="' + esc(HOSTS[h].short) + '\'s voice">' + list.map((o) => '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select><button class="btn ghost small" data-sa="elTest" data-v="' + h + '">▶ Test</button></label>'; };
     return '<details class="card st-el"' + (ui.elOpen ? ' open' : '') + '><summary><b>🎧 ElevenLabs voices</b> <span class="fine">' + (c.key ? (Eleven.bad ? 'off: ' + esc(Eleven.bad) : 'on') : 'optional') + '</span></summary>' +
@@ -4334,7 +4379,9 @@ p.won { margin: 0; }
   }
   function episodes() {
     const pub = (C.published() || []).map((e) => Object.assign({ pub: true }, e));
-    return pub.concat(autoEpisodes()).sort((a, b) => b.week - a.week || (b.at || 0) - (a.at || 0));
+    let auto = C.shared && !C.producer ? [] : autoEpisodes(); // in a league, owners hear only what the commissioner publishes
+    if (C.shared) auto = auto.filter((a) => !pub.some((e) => e.week === a.week)).map((a) => Object.assign({}, a, { draft: true }));
+    return pub.concat(auto).sort((a, b) => b.week - a.week || (b.at || 0) - (a.at || 0));
   }
 
   // ---- view: league board ----
@@ -4404,7 +4451,8 @@ p.won { margin: 0; }
         '<textarea id="st-script" rows="12" spellcheck="true" aria-label="Script">' + esc(scriptText(ep)) + '</textarea><p class="fine">One line per turn, starting with REX:, PENNY: or DUSTY:. Paste Claude\'s script here to replace the draft.</p><div class="row"><button class="btn ghost small" data-sa="apply">Apply my edits</button><button class="btn ghost small" data-sa="copyscript">Copy script</button><button class="btn ghost small" data-sa="dl">Download .txt</button></div></div>';
       h += '<div class="card"><h3>3 · Slides</h3><p class="fine">' + ep.slides.length + ' slides, timed to the lines that mention them.</p><div class="st-thumbs">' + ep.slides.map((s, i) => '<button class="st-thumb" data-sa="jump" data-v="' + i + '" aria-label="Slide ' + (i + 1) + '">' + slideHTML(s) + '</button>').join('') + '</div></div>';
       h += '<div class="card"><h3>4 · The voice</h3>' + playerHTML(ep, true) + '</div>' + elevenHTML();
-      h += '<div class="card"><h3>5 · Publish</h3><p class="fine">' + (C.shared ? 'Publishing puts it on Hot Mic for every owner in the league.' : 'Publishing keeps it on Hot Mic on this device.') + '</p><div class="row"><input id="st-title" maxlength="80" value="' + esc(ep.title) + '" aria-label="Episode title"><button class="btn primary" data-sa="publish">⬆ Publish to Hot Mic</button></div></div>';
+      h += '<div class="card"><h3>5 · Publish</h3><p class="fine">' + (C.shared ? 'Publishing puts it on Hot Mic for every owner in the league.' : 'Publishing keeps it on Hot Mic on this device.') + '</p><div class="row"><input id="st-title" maxlength="80" value="' + esc(ep.title) + '" aria-label="Episode title"><button class="btn primary" data-sa="publish">⬆ Publish to Hot Mic</button></div>' +
+        (() => { const V = C.shared && C.voice && C.voice(); return V && V.ready ? '<label class="st-mute"><input type="checkbox" id="st-voice" checked> Voice it with ElevenLabs (' + num(epChars(ep)) + ' characters; ' + num(V.left) + ' left this month)</label>' : ''; })() + '</div>';
     }
     return h;
   }
@@ -4412,7 +4460,7 @@ p.won { margin: 0; }
   // ---- the player ----
   function playerHTML(ep, inline) {
     const p = player && (player.ep === ep || (ep.id && player.ep.id === ep.id)) ? player : null, i = p ? p.i : 0, line = ep.lines[i], sl = ep.slides[line ? line.s : 0];
-    const eleven = Eleven.on(), voices = eleven || !!claudeVoice || (Voice.ok() && Voice.list().length > 0);
+    const served = !!(C && C.audio && C.audio(ep, 0)), eleven = served || Eleven.on(), voices = eleven || !!claudeVoice || (Voice.ok() && Voice.list().length > 0);
     const tip = eleven ? '<p class="fine">Voiced by ElevenLabs.</p>' : claudeVoice ? '<p class="fine">Voiced by Claude.</p>' : voices && Voice.best() < 2 ? '<p class="fine">Your browser only has basic voices. For natural-sounding hosts, open the game in Microsoft Edge, or on a Mac add Premium voices in System Settings › Accessibility › Spoken Content › System voice › Manage Voices.</p>' : '';
     return '<div class="st-player' + (inline ? ' inline' : '') + '"><div class="st-stage">' + slideHTML(sl) + '</div>' +
       '<div class="st-cap" aria-live="polite">' + (line ? '<b style="color:' + HOSTS[line.h].color + '">' + esc(HOSTS[line.h].short) + '</b> ' + esc(line.t) : '') + '</div>' +
@@ -4436,6 +4484,13 @@ p.won { margin: 0; }
     paint();
     const gen = ++p.gen, next = () => { if (p.gen !== gen || !p.on) return; p.i++; speak(); };
     const captions = () => { p.timer = setTimeout(next, Math.max(1600, (words(line.t) / WPS) * 1000 + 350)); };
+    const url = !ui.mute && p.skip !== p.i && C.audio && C.audio(p.ep, p.i);
+    if (url) { // the league server's ElevenLabs audio, the same for every owner
+      const nx = C.audio(p.ep, p.i + 1);
+      if (nx) { try { const pre = new Audio(); pre.preload = 'auto'; pre.src = nx; } catch (e) { /* no preloading here */ } }
+      Eleven.play(url).then(next, () => { if (p.gen !== gen || !p.on) return; p.skip = p.i; speak(); }); // this line falls back to the other voices
+      return;
+    }
     if (!ui.mute && Eleven.on()) {
       Eleven.clip(line.h, line.t).then((url) => {
         if (p.gen !== gen || !p.on) return;
@@ -4489,13 +4544,21 @@ p.won { margin: 0; }
   function viewEpisodes() {
     if (ui.open) {
       const ep = episodes().find((e) => e.id === ui.open);
-      if (ep) return '<button class="btn ghost small" data-sa="back">‹ All episodes</button><div class="card st-ep"><div class="kicker">' + esc(ep.league || C.league.name) + ' · ' + (ep.auto ? 'Weekly episode' : 'By ' + esc(ep.by || 'an owner')) + '</div><h2>' + esc(ep.title) + '</h2>' + playerHTML(ep) +
-        '<div class="row"><button class="btn ghost small" data-sa="copyep" data-v="' + esc(ep.id) + '">Copy script</button>' + (ep.pub && ep.mine ? '<button class="btn ghost small" data-sa="unpublish" data-v="' + esc(ep.id) + '">Remove</button>' : '') + '</div></div>' + elevenHTML();
+      if (ep) return '<button class="btn ghost small" data-sa="back">‹ All episodes</button><div class="card st-ep"><div class="kicker">' + esc(ep.league || C.league.name) + ' · ' + epLabel(ep) + '</div><h2>' + esc(ep.title) + '</h2>' + playerHTML(ep) +
+        '<div class="row"><button class="btn ghost small" data-sa="copyep" data-v="' + esc(ep.id) + '">Copy script</button>' + (ep.pub && ep.mine ? '<button class="btn ghost small" data-sa="unpublish" data-v="' + esc(ep.id) + '">Remove</button>' : '') + '</div></div>' + producerHTML(ep) + elevenHTML();
     }
     const eps = episodes();
-    return '<div class="card"><div class="kicker">' + esc(C.league.name) + '</div><h3>🎙 Hot Mic</h3><p class="fine">A weekly episode lands after every finished week. Episodes made on Create show up here too' + (C.shared ? ' for every owner.' : '.') + '</p></div>' +
-      (eps.length ? eps.map((e) => '<button class="st-eprow" data-sa="play" data-v="' + esc(e.id) + '"><i>▶</i><span><b>' + esc(e.title) + '</b><em>' + (e.auto ? 'Weekly episode' : 'By ' + esc(e.by || 'an owner')) + ' · ' + e.hosts.map((x) => HOSTS[x].short).join(', ') + ' · ' + STYLES[e.style][0] + ' · ' + (e.secs >= 60 ? Math.round(e.secs / 6) / 10 + ' min' : e.secs + 's') + '</em></span></button>').join('')
-        : '<div class="card"><p class="fine">No episodes yet. The first one arrives after your first game day.</p></div>');
+    const intro = !C.shared ? 'A weekly episode lands after every finished week. Episodes made on Create show up here too.'
+      : C.producer ? 'You run Hot Mic for the league. A draft is written after every finished week; only you see it until you publish it. Episodes you make on Create can be published too.'
+      : 'Your commissioner\'s podcast for the league.';
+    return '<div class="card"><div class="kicker">' + esc(C.league.name) + '</div><h3>🎙 Hot Mic</h3><p class="fine">' + intro + '</p></div>' +
+      (eps.length ? eps.map((e) => '<button class="st-eprow" data-sa="play" data-v="' + esc(e.id) + '"><i>▶</i><span><b>' + esc(e.title) + '</b><em>' + epLabel(e) + ' · ' + e.hosts.map((x) => HOSTS[x].short).join(', ') + ' · ' + STYLES[e.style][0] + ' · ' + (e.secs >= 60 ? Math.round(e.secs / 6) / 10 + ' min' : e.secs + 's') + '</em></span></button>').join('')
+        : '<div class="card"><p class="fine">' + (C.shared && !C.producer ? 'No episodes yet. Your commissioner publishes them after finished weeks.' : 'No episodes yet. The first one arrives after your first game day.') + '</p></div>');
+  }
+  function epLabel(e) {
+    const base = e.draft ? 'Draft · only you see this' : e.auto ? 'Weekly episode' : C.shared ? 'Hot Mic' : 'By ' + esc(e.by || 'an owner');
+    const st = e.voice && e.voice.status;
+    return base + (st === 'ready' ? ' · 🎧 voiced' : st === 'working' ? ' · voicing…' : '');
   }
 
   // ---- view: legacy ----
@@ -4537,13 +4600,15 @@ p.won { margin: 0; }
   const TABS = [['home', 'Ledger'], ['episodes', 'Hot Mic'], ['create', 'Create'], ['board', 'Analysis'], ['legacy', 'Legacy']];
   function render() {
     if (!el) return;
+    if (ui.tab === 'create' && C.shared && !C.producer) ui.tab = 'episodes';
     const body = ui.tab === 'home' ? C.home() : ui.tab === 'create' ? viewCreate() : ui.tab === 'episodes' ? viewEpisodes() : ui.tab === 'legacy' ? viewLegacy() : viewBoard();
     const moved = ui.shown !== ui.tab + ':' + (ui.open || '');
     ui.shown = ui.tab + ':' + (ui.open || '');
-    el.innerHTML = '<div class="st-inline"><nav class="st-tabs" role="tablist" aria-label="Ledger and Hot Mic">' + TABS.map(([k2, t]) => '<button role="tab" aria-selected="' + (ui.tab === k2) + '" class="' + (ui.tab === k2 ? 'on' : '') + '" data-sa="tab" data-v="' + k2 + '">' + t + '</button>').join('') + '</nav>' + body + '</div>';
+    el.innerHTML = '<div class="st-inline"><nav class="st-tabs" role="tablist" aria-label="Ledger and Hot Mic">' + TABS.filter(([k2]) => k2 !== 'create' || !C.shared || C.producer).map(([k2, t]) => '<button role="tab" aria-selected="' + (ui.tab === k2) + '" class="' + (ui.tab === k2 ? 'on' : '') + '" data-sa="tab" data-v="' + k2 + '">' + t + '</button>').join('') + '</nav>' + body + '</div>';
     const sc = el.closest('.panel');
     if (sc && moved && !ui.keepScroll) sc.scrollTop = 0;
     ui.keepScroll = false;
+    schedulePoll();
   }
   function readDraft() {
     const n = el.querySelector('#st-notes'); if (n) ui.draft.notes = n.value;
@@ -4556,7 +4621,7 @@ p.won { margin: 0; }
   const ACT = {
     tab(v) { stop(); readDraft(); ui.tab = v; ui.open = null; render(); },
     board(v) { ui.board = v; ui.keepScroll = true; render(); },
-    play(v) { ui.tab = 'episodes'; ui.open = v; const ep = episodes().find((e) => e.id === v); render(); if (ep) play(ep, 0); },
+    play(v) { ui.tab = 'episodes'; ui.open = v; ui.prodMsg = ''; const ep = episodes().find((e) => e.id === v); render(); if (ep) play(ep, 0); },
     back() { stop(); ui.open = null; render(); },
     host(v) { readDraft(); const d = ui.draft.hosts, i = d.indexOf(v); if (i >= 0) { if (d.length > 1) d.splice(i, 1); } else if (d.length < 3) d.push(v); ui.keepScroll = true; render(); },
     kind(v) { readDraft(); const d = ui.draft.kinds, i = d.indexOf(v); if (i >= 0) { if (d.length > 1) d.splice(i, 1); } else d.push(v); ui.keepScroll = true; render(); },
@@ -4605,7 +4670,8 @@ p.won { margin: 0; }
       if (!ui.ep) return;
       const t = el.querySelector('#st-title'), ep = Object.assign({}, ui.ep, { title: (t && t.value.trim()) || ui.ep.title });
       b.disabled = true;
-      Promise.resolve(C.publish(ep)).then(() => { ui.msg = ''; ui.ep = null; ui.step = 1; ui.tab = 'episodes'; ui.open = null; render(); }, (e) => { b.disabled = false; toast((e && e.message) || 'Publishing failed.'); });
+      const vc = el.querySelector('#st-voice');
+      Promise.resolve(C.publish(ep, !!(vc && vc.checked))).then(() => { ui.msg = ''; ui.ep = null; ui.step = 1; ui.tab = 'episodes'; ui.open = null; render(); }, (e) => { b.disabled = false; toast((e && e.message) || 'Publishing failed.'); });
     },
     elSave() { elRead(); ui.elMsg = Eleven.load().key ? 'Saved. Press play to hear the hosts.' : 'No key saved.'; elPaint(); },
     elLoad(v, b) {
@@ -4625,6 +4691,42 @@ p.won { margin: 0; }
         .catch((e) => { b.disabled = false; ui.elMsg = Eleven.why(e); elMsg(); });
     },
     elForget() { Eleven.save({ key: '', model: 'eleven_flash_v2_5', voices: {} }); Eleven.list = null; ui.elMsg = 'Key removed from this browser.'; elPaint(); },
+    pubAuto(v, b) {
+      const ep = episodes().find((e) => e.id === ui.open);
+      if (!ep) return;
+      b.disabled = true; ui.prodMsg = '';
+      Promise.resolve(C.publish(ep, v === 'voice')).then(() => {
+        const mine = (C.published() || []).filter((e) => e.week === ep.week).sort((a, c) => (c.at || 0) - (a.at || 0))[0];
+        stop(); ui.open = mine ? mine.id : null; render();
+      }, (e) => { b.disabled = false; ui.prodMsg = (e && e.message) || 'Publishing failed.'; prodMsg(); });
+    },
+    voiceEp(v, b) {
+      b.disabled = true; ui.prodMsg = '';
+      Promise.resolve(C.act({ a: 'voice', id: ui.open })).then(() => { ui.keepScroll = true; render(); }, (e) => { b.disabled = false; ui.prodMsg = (e && e.message) || 'Voicing did not start.'; prodMsg(); });
+    },
+    lvSave(v, b) {
+      const g = (id) => el.querySelector('#' + id), voices = {};
+      Object.keys(HOSTS).forEach((h) => { const s2 = g('st-lv-' + h); if (s2) voices[h] = s2.value; });
+      const budget = Math.round(+((g('st-lv-budget') || {}).value) || 0), m = g('st-lv-model');
+      b.disabled = true;
+      Promise.resolve(C.act({ a: 'settings', v: { voices, voiceModel: m ? m.value : undefined, voiceBudget: Math.max(0, Math.min(1000000, budget)) } }))
+        .then(() => { ui.elMsg = 'Saved. New voices apply to the next episode you voice.'; elPaint(); }, (e) => { b.disabled = false; ui.elMsg = (e && e.message) || 'Could not save.'; elMsg(); });
+    },
+    lvLoad(v, b) {
+      b.disabled = true; ui.elMsg = 'Loading the account\'s voices…'; elMsg();
+      Promise.resolve(C.voiceList()).then((j) => { Eleven.list = (j.voices || []).map((x) => [x.id, x.name]); ui.elMsg = Eleven.list.length + ' voices loaded. Pick one for each host, then Save.'; elPaint(); },
+        (e) => { b.disabled = false; ui.elMsg = (e && e.message) || 'Could not list the voices.'; elMsg(); });
+    },
+    lvTest(v, b) {
+      const s2 = el.querySelector('#st-lv-' + v);
+      if (player && player.on) { stop(); paint(); }
+      b.disabled = true; ui.elMsg = 'Asking ElevenLabs…'; elMsg();
+      Promise.resolve(C.voiceTest(v, s2 ? s2.value : '')).then((j) => {
+        b.disabled = false; ui.elMsg = HOSTS[v].short + ' sounds like this.'; elMsg();
+        Promise.resolve(C.refresh && C.refresh()).catch(() => {});
+        return Eleven.play('data:audio/mpeg;base64,' + j.audio);
+      }).catch((e) => { b.disabled = false; ui.elMsg = (e && e.message) || 'The test did not play.'; elMsg(); });
+    },
     unpublish(v) { Promise.resolve(C.unpublish(v)).then(() => { stop(); ui.open = null; render(); }, (e) => toast((e && e.message) || 'Could not remove it.')); },
   };
   function elRead() {
@@ -4632,6 +4734,7 @@ p.won { margin: 0; }
     Object.keys(HOSTS).forEach((h) => { const s = g('st-el-' + h); if (s && s.value) voices[h] = s.value; });
     Eleven.save({ key: key ? key.value.trim() : c.key, model: model && EL_MODELS[model.value] ? model.value : c.model, voices });
   }
+  function prodMsg() { const m = el.querySelector('.st-prod-msg'); if (m) m.textContent = ui.prodMsg || ''; }
   function elMsg() { const m = el.querySelector('.st-el-msg'); if (m) m.textContent = ui.elMsg || ''; }
   function elPaint() { const d = el.querySelector('.st-el'); if (d) { ui.elOpen = true; d.outerHTML = elevenHTML(); } if (player) paint(); }
   function onClick(e) {
@@ -5239,6 +5342,13 @@ p.won { margin: 0; }
     FT.Studio.mount({
       mount: $('#studio-mount'), home: viewLedger, tab: go,
       league: L, me: S.rid, nameOf, colorOf, shared: !!LG,
+      producer: !LG || !!LG.view.admin, // in league mode Hot Mic is the commissioner's to run
+      voice: () => (LG && LG.view.admin ? LG.view.voice || null : null),
+      audio: (ep, i) => (LG && ep.voice && ep.voice.status === 'ready' && i < ep.voice.n ? 'api/audio?t=' + encodeURIComponent(LG.token) + '&ep=' + encodeURIComponent(ep.id) + '&i=' + i + '&v=' + ep.voice.at : null),
+      act: async (body) => { applyView(await api('act', body)); },
+      refresh: async () => { applyView(await api('state')); },
+      voiceList: () => api('voices'),
+      voiceTest: (h, voice) => api('voiceTest', { h, voice }),
       board: () => boardRows().map((x) => Object.assign({}, x, x.me ? { name: S.name } : {})),
       news: () => heraldItems(),
       history: () => S.history || [],
@@ -5246,9 +5356,9 @@ p.won { margin: 0; }
       recapWeek: () => { const w = recapWeeks(); return w.length ? w[w.length - 1] : 0; },
       previewWeek: () => { const w = recapWeeks(), nx = (w.length ? w[w.length - 1] : (LG ? LG.view.week : FT.nextWeek(S, L).week || 1) - 1) + 1; return nx <= (L.lastWeek || 17) ? nx : null; },
       published: () => (LG ? (LG.view.episodes || []).map((e) => Object.assign({}, e, { mine: e.rid === S.rid })) : localEpisodes().map((e) => Object.assign({}, e, { mine: true }))),
-      publish: async (ep) => {
+      publish: async (ep, voice) => {
         const keep = { title: ep.title, week: ep.week, kinds: ep.kinds, hosts: ep.hosts, style: ep.style, length: ep.length, lines: ep.lines, slides: ep.slides, words: ep.words, secs: ep.secs };
-        if (LG) { applyView(await api('act', { a: 'episode', ep: keep })); return; }
+        if (LG) { applyView(await api('act', { a: 'episode', ep: keep, voice: !!voice })); return; }
         const list = localEpisodes();
         list.push(Object.assign(keep, { id: 'ep' + Date.now().toString(36), at: Date.now(), by: S.name, league: L.name }));
         try { localStorage.setItem(EP_KEY(), JSON.stringify(list.slice(-40))); } catch (e) { throw new Error('This browser has no room to keep the episode.'); }
