@@ -332,12 +332,22 @@
   }
 
   function viewLedger() {
-    const badges = FT.BADGES.map((b) => '<li class="' + (S.badges[b.id] ? 'got' : '') + '"><b>' + b.name + '</b><span>' + money(b.reward) + '</span></li>').join('');
+    const got = FT.BADGES.filter((b) => S.badges[b.id]).length;
+    const badges = FT.BADGES.map((b) => '<li class="' + (S.badges[b.id] ? 'got' : '') + '"><i>' + (S.badges[b.id] ? '★' : '○') + '</i><b>' + b.name + '</b><span>' + money(b.reward) + '</span></li>').join('');
+    const nets = S.history.map((rep) => rep.net), total = nets.reduce((t, n) => t + n, 0);
+    const best = nets.length ? S.history.reduce((m, rep) => (rep.net > m.net ? rep : m), S.history[0]) : null;
     const hist = S.history.slice().reverse().map((rep, i) => {
-      const r = rep.r;
-      return '<button class="histrow" data-act="report" data-v="' + (S.history.length - 1 - i) + '"><span>Wk ' + r.week + '</span><b class="' + (r.bye ? '' : r.win ? 'good' : 'bad') + '">' + (r.bye ? 'BYE' : (r.win ? 'W ' : r.tie ? 'T ' : 'L ') + r.pts.toFixed(1) + '-' + r.oppPts.toFixed(1)) + '</b><span>' + (r.bye ? '' : (r.home ? 'vs ' : 'at ') + esc(r.oppName)) + '</span><em class="' + (rep.net < 0 ? 'bad' : '') + '">' + money(rep.net) + '</em></button>';
+      const r = rep.r, res = r.bye ? 'bye' : r.win ? 'w' : r.tie ? 't' : 'l';
+      return '<button class="histrow ' + res + '" data-act="report" data-v="' + (S.history.length - 1 - i) + '"><i>' + (r.bye ? 'BYE' : res.toUpperCase()) + '</i>' +
+        '<span><small>Wk ' + r.week + (r.playoff ? ' · Playoffs' : '') + (r.bye ? '' : ' · ' + (r.home ? 'Home' : 'Away') + (r.night ? ' · Night' : '')) + (rep.sellout ? ' · Sellout' : '') + '</small>' +
+        '<b>' + (r.bye ? 'Bye week' : r.pts.toFixed(1) + '–' + r.oppPts.toFixed(1)) + '</b><span>' + (r.bye ? '' : (r.home ? 'vs ' : 'at ') + esc(r.oppName)) + '</span></span>' +
+        '<em class="' + (rep.net < 0 ? 'bad' : '') + '">' + (rep.net >= 0 ? '+' : '') + money(rep.net) + '</em></button>';
     }).join('');
-    return '<div class="card"><h3>Game days</h3>' + (hist || '<p class="fine">Nothing played yet. Your first game day is on the Game Day tab.</p>') + '</div><div class="card"><h3>Milestones</h3><ul class="badges">' + badges + '</ul></div>';
+    return '<div class="lg-hero"><div class="lg-kicker">' + esc(S.name) + ' · ' + esc(L.season) + '</div><div class="lg-word">Season <span>Ledger</span></div>' +
+      '<div class="lg-strip"><div><span>Record</span><b>' + S.wins + '-' + S.losses + '</b></div><div><span>Season net</span><b class="' + (total < 0 ? 'bad' : 'good') + '">' + money(total) + '</b></div>' +
+      '<div><span>Best week</span><b>' + (best ? money(best.net) : '–') + '</b>' + (best ? '<small>Wk ' + best.r.week + '</small>' : '') + '</div><div><span>Sellouts</span><b>' + (S.sellouts || 0) + '</b></div></div></div>' +
+      '<div class="card lg-card"><h3>Game days</h3>' + (hist ? '<div class="lg-days">' + hist + '</div>' : '<p class="fine">Nothing played yet. Your first game day is on the Game Day tab.</p>') + '</div>' +
+      '<div class="card lg-card"><h3>Milestones <small>' + got + ' of ' + FT.BADGES.length + '</small></h3><ul class="badges">' + badges + '</ul></div>';
   }
 
   function reportHTML(rep) {

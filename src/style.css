@@ -611,3 +611,36 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
 .sl .bar i { background: #6fdc9a; }
 .sl-big { border-left-color: var(--tc, #6fdc9a); }
 .st-inline .pbar { background: #243a2d; }
+
+/* Ledger sub-tab: season header, game-day tiles with a result stamp, milestone tiles */
+.lg-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 4px 0 2px; }
+.lg-kicker { font: 700 11px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #5ad17a; }
+.lg-word { font: 900 40px/1 var(--display); letter-spacing: .03em; text-transform: uppercase; text-shadow: 0 3px 0 #0b0b0b; }
+.lg-word span { color: var(--gold); }
+.lg-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; margin-top: 6px; }
+.lg-strip div { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; background: var(--ink); border: 1px solid var(--line); clip-path: var(--cut-s); min-width: 0; }
+.lg-strip span { font: 600 9.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.lg-strip b { font: 800 22px/1.15 var(--display); }
+.lg-strip small { font: 600 10px var(--mono); color: var(--muted); }
+.lg-card h3 small { float: right; color: var(--gold); letter-spacing: .08em; }
+.lg-days { display: flex; flex-direction: column; gap: 6px; }
+.lg-card .histrow { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px 8px 8px; border: 1px solid var(--line); background: var(--ink); clip-path: var(--cut); }
+.lg-card .histrow:hover { border-color: var(--edge); background: #121b16; }
+.lg-card .histrow > i { display: grid; place-items: center; height: 40px; font: 900 22px/1 var(--display); font-style: normal; color: #0f1412; background: var(--muted); clip-path: var(--cut-s); }
+.lg-card .histrow.w > i { background: var(--mint); } .lg-card .histrow.l > i { background: var(--bad); } .lg-card .histrow.t > i { background: var(--gold); }
+.lg-card .histrow.bye > i { font-size: 13px; background: #2c3a32; color: var(--muted); }
+.lg-card .histrow > span { display: flex; flex-direction: column; min-width: 0; color: var(--text); white-space: normal; }
+.lg-card .histrow small { font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #5ad17a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg-card .histrow > span > b { font: 800 20px/1.1 var(--display); }
+.lg-card .histrow > span > span { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-card .histrow em { font: 800 19px var(--display); color: var(--gold); }
+.lg-card .histrow em.bad { color: var(--bad); }
+.lg-card .badges { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.lg-card .badges li { display: grid; grid-template-columns: 22px 1fr; column-gap: 6px; align-items: center; padding: 8px; background: var(--ink); border: 1px solid var(--line); clip-path: var(--cut-s); color: var(--muted); font-size: 13px; }
+.lg-card .badges li i { grid-row: span 2; font-style: normal; font-size: 16px; text-align: center; color: #56685d; }
+.lg-card .badges li b { font: 800 15px/1.1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+.lg-card .badges li span { font: 600 11px var(--mono); letter-spacing: .06em; }
+.lg-card .badges li.got { border-color: rgba(255, 210, 63, .55); background: linear-gradient(135deg, rgba(255, 210, 63, .12), var(--ink) 70%); color: var(--text); }
+.lg-card .badges li.got i { color: var(--gold); }
+.lg-card .badges li.got span { color: var(--gold); }
+.lg-card .badges li.got b::before { content: none; }
