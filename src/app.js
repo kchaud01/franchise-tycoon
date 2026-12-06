@@ -271,11 +271,11 @@
     const b = S.grid[selected], pos = 'Lot ' + selected.replace('-', ',') + (FT.nearStadium(selected) ? ' · beside the stadium' : FT.onEdge(selected) ? ' · outer edge' : '');
     if (b) {
       const d = FT.BUILDINGS[b.type], syn = FT.synergy(S, selected, b.type), max = b.level >= 3, cost = d.cost[b.level];
-      return '<div class="card"><div class="kicker">' + pos + '</div><h2>' + d.name + ' <small>Level ' + b.level + '</small></h2><p>' + d.blurb + '</p><p class="linkline">' + d.link + '</p>' +
+      return (b.type === 'transit' ? railCard() : '') + '<div class="card"><div class="kicker">' + pos + '</div><h2>' + d.name + ' <small>Level ' + b.level + '</small></h2><p>' + d.blurb + '</p><p class="linkline">' + d.link + '</p>' +
         '<dl class="facts"><div><dt>Now</dt><dd>' + d.unit(d.v[b.level - 1]) + '</dd></div>' + (max ? '' : '<div><dt>Level ' + (b.level + 1) + '</dt><dd>' + d.unit(d.v[b.level]) + '</dd></div>') +
         '<div><dt>Placement</dt><dd class="' + (syn > 1 ? 'good' : '') + '">' + (syn > 1 ? '+' + Math.round((syn - 1) * 100) + '% bonus active' : d.synergy) + '</dd></div></dl>' +
         (max ? '<p class="pill">Fully upgraded</p>' : '<button class="btn primary wide" data-act="upgrade"' + (S.cash < cost ? ' disabled' : '') + '>Upgrade for ' + money(cost) + '</button>') +
-        '<button class="btn ghost wide" data-act="demolish">' + (setup.confirm === selected ? 'Tap again to demolish' : 'Demolish, refund ' + money(FT.refund(b))) + '</button></div>' + (b.type === 'media' ? commsCard() : '') + (b.type === 'transit' ? railCard() : '') + miniCard(b.type);
+        '<button class="btn ghost wide" data-act="demolish">' + (setup.confirm === selected ? 'Tap again to demolish' : 'Demolish, refund ' + money(FT.refund(b))) + '</button></div>' + (b.type === 'media' ? commsCard() : '') + miniCard(b.type);
     }
     return '<div class="card"><div class="kicker">' + pos + '</div><h2>Empty lot</h2><div class="options">' + FT.TYPES.map((t) => {
       const d = FT.BUILDINGS[t], syn = FT.synergy(S, selected, t), off = S.cash < d.cost[0];
@@ -487,23 +487,18 @@
       cv.addEventListener('pointermove', (e) => {
         if (drag) {
           const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-          if (moved || Math.abs(dx) + Math.abs(dy) > 5) { moved = true; hideHub(true); renderer.panBy(dx, dy); drag = { x: e.clientX, y: e.clientY }; cv.style.cursor = 'grabbing'; return; }
+          if (moved || Math.abs(dx) + Math.abs(dy) > 5) { moved = true; renderer.panBy(dx, dy); drag = { x: e.clientX, y: e.clientY }; cv.style.cursor = 'grabbing'; return; }
         }
         renderer.hover = pick(e); if (visiting != null && !(renderer.state.grid && renderer.state.grid[renderer.hover])) renderer.hover = null; cv.style.cursor = renderer.hover ? 'pointer' : 'grab';
-        const hk = renderer.hover;
-        if (e.pointerType === 'mouse' && visiting == null && !renderer.trip && hk && S.grid[hk] && S.grid[hk].type === 'transit') showHub(hk); else hideHub();
       });
       const endDrag = () => { drag = null; };
       cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
-      cv.addEventListener('pointerleave', () => { renderer.hover = null; hideHub(); });
-      const hp = $('#hubpop');
-      hp.addEventListener('pointerenter', () => clearTimeout(hideHub.timer));
-      hp.addEventListener('pointerleave', () => hideHub());
+      cv.addEventListener('pointerleave', () => { renderer.hover = null; });
       cv.addEventListener('click', (e) => { if (moved) { moved = false; return; } if (renderer.trip) return; if (visiting != null) { const vr = boardRows().find((x) => x.rid === visiting), vd = vr && districtOf(vr), vk = pick(e); if (vd && vk && vd.grid[vk]) playMini(vd.grid[vk].type, { color: vd.color, name: vr.name }); return; } const k = pick(e); selected = k; setup.confirm = null; if (k && S.grid[k] && S.grid[k].type === 'media') { tab = 'ledger'; studioGo = 'episodes'; } else if (k) tab = 'build'; render(); });
       cv.addEventListener('wheel', (e) => {
         if (document.documentElement.scrollHeight > window.innerHeight + 2) return; // stacked phone layout: let the page scroll
         e.preventDefault(); const b = cv.getBoundingClientRect();
-        hideHub(true); renderer.zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - b.left, e.clientY - b.top); syncTouch();
+        renderer.zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - b.left, e.clientY - b.top); syncTouch();
       }, { passive: false });
       window.addEventListener('resize', () => renderer.resize());
       if (window.ResizeObserver) new ResizeObserver(() => renderer.resize()).observe(cv);
@@ -863,35 +858,7 @@
 
   /** Change the city on screen with a journey: zoom out, cross the map, zoom in on the other city.
       dest = a roster id to visit, or null for home. Rail-linked cities travel by train, the rest by air. */
-  // Hovering your Transit Hub pops up its rail links, each a ride to that city (touch players get the same buttons in the hub's panel).
-  function showHub(k) {
-    const el = $('#hubpop'), b = S.grid[k];
-    clearTimeout(hideHub.timer);
-    if (!b) return;
-    const links = S.links || [];
-    if (el.dataset.k !== k || el.hidden) {
-      el.dataset.k = k;
-      el.innerHTML = '<div class="kicker">Transit Hub · Level ' + b.level + '</div>' + (links.length
-        ? '<b class="hub-h">Ride the rail</b><div class="hub-links">' + links.map((r) => '<button data-act="visit" data-v="' + r + '"><span aria-hidden="true">🚆</span><b>' + esc(FT.teamName(L, r)) + '</b><em>Go ›</em></button>').join('') + '</div>'
-        : '<p class="fine">No rail links yet. ' + (FT.railReady(S) ? 'Link a city on the Build tab.' : 'Upgrade to level ' + FT.RAIL_LEVEL + ' to start building them.') + '</p>');
-    }
-    // sit just above the hub, kept inside the map
-    const R = renderer, [r, c] = k.split('-').map(Number), bd = $('.board').getBoundingClientRect();
-    const x = R.ox + (c - r) * 60 * R.scale, y = R.oy + (c + r + 1) * 30 * R.scale - 46 * R.scale;
-    el.hidden = false;
-    const w = el.offsetWidth, h = el.offsetHeight;
-    el.style.left = Math.max(8, Math.min(bd.width - w - 8, x - w / 2)) + 'px';
-    el.style.top = Math.max(8, y - h - 6) + 'px';
-  }
-  function hideHub(now) {
-    const el = $('#hubpop');
-    clearTimeout(hideHub.timer);
-    if (el.hidden) return;
-    const go = () => { el.hidden = true; el.dataset.k = ''; };
-    if (now === true) go(); else hideHub.timer = setTimeout(go, 280); // time to move the mouse onto the card
-  }
   function travelTo(dest) {
-    hideHub(true);
     if (dest === visiting) return;
     const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const nameOf = (rid) => (rid == null || rid === S.rid ? S.name : FT.teamName(L, rid));

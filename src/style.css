@@ -685,14 +685,9 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
 .st-t td:first-child { white-space: normal; }
 .st-t th { font-size: 10px; letter-spacing: .08em; }
 
-/* Transit Hub hover card: rail links you can ride */
-.hubpop { position: absolute; z-index: 6; width: 230px; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px; background: rgba(15, 20, 18, .96); border: 1px solid var(--edge); border-top: 3px solid var(--gold); clip-path: var(--cut); box-shadow: 0 14px 30px rgba(0, 0, 0, .5); }
-.hubpop[hidden] { display: none; }
-.hubpop .kicker { font-size: 10px; }
-.hub-h { font: 800 18px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+/* rail rides: each linked city is a button that travels there by train */
 .hub-links { display: flex; flex-direction: column; gap: 5px; }
-.hub-links button { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; text-align: left; padding: 7px 9px; background: rgba(111, 220, 154, .06); border: 1px solid var(--edge); clip-path: var(--cut-s); }
+.hub-links button { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; text-align: left; padding: 9px 10px; background: rgba(111, 220, 154, .06); border: 1px solid var(--edge); clip-path: var(--cut-s); }
 .hub-links button:hover { background: rgba(111, 220, 154, .16); border-color: var(--mint); }
-.hub-links b { font: 700 15px/1.1 var(--display); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-links b { font: 700 16px/1.1 var(--display); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hub-links em { font: 700 11px var(--mono); font-style: normal; letter-spacing: .1em; text-transform: uppercase; color: var(--mint); }
-@media (prefers-reduced-motion: no-preference) { .hubpop:not([hidden]) { animation: hub-in .14s ease-out; } @keyframes hub-in { from { opacity: 0; transform: translateY(4px); } } }

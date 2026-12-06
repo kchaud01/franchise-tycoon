@@ -83,13 +83,11 @@ const assert = require('assert');
   await page.click('#tab-build'); await lot(1, 0); await page.click('[data-act="build"][data-v="media"]');
   await lot(0, 3); await page.click('[data-act="build"][data-v="transit"]');
   assert((await page.textContent('#panel')).includes('Rail links'), 'the Transit Hub panel offers rail links');
-  // hovering your Transit Hub pops up its rail links; each is a ride to that city
+  // the Transit Hub's panel leads with its rail links; each linked city is a ride there by train
   await page.evaluate(() => { const S = window.FTApp.state; S.grid['0-3'].level = 2; S.links = [S.rid === 3 ? 4 : 3]; });
-  await page.mouse.move(5, 5);
-  const hub = await page.evaluate(() => { const R = window.FTApp.renderer, b = document.querySelector('#city').getBoundingClientRect(); return [b.left + R.ox + 3 * 60 * R.scale, b.top + R.oy + 4 * 30 * R.scale - 10 * R.scale]; });
-  await page.mouse.move(hub[0], hub[1]); await page.waitForSelector('#hubpop:not([hidden]) button', { timeout: 3000 });
-  const ride = await page.locator('#hubpop button').boundingBox();
-  await page.mouse.move(ride.x + 15, ride.y + ride.height / 2, { steps: 5 }); await page.mouse.click(ride.x + 15, ride.y + ride.height / 2);
+  await lot(1, 0); await lot(0, 3);
+  assert.strictEqual(await page.locator('#panel .card >> nth=0').locator('h3').textContent(), 'Rail links', 'rail links come first in the hub panel');
+  await page.click('#panel .hub-links button >> nth=0');
   assert(await page.evaluate(() => window.FTApp.renderer.trip && window.FTApp.renderer.trip.rail), 'the ride goes by train');
   await page.waitForFunction(() => !window.FTApp.renderer.trip, null, { timeout: 8000 });
   await page.click('[data-act="gohome"]'); await page.waitForFunction(() => !window.FTApp.renderer.trip, null, { timeout: 8000 });
