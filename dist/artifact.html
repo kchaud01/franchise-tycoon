@@ -1931,6 +1931,61 @@ p.won { margin: 0; }
     windows(ctx, x, y, w, d, z, h, { rows, cols, seed, base: 2, cap: 2, litRate: rate == null ? 0.8 : rate, lit: lit || '#cfe9ff' });
   }
 
+  /** A lit sign that flashes on and off; red stays lit at night. roof = stands on a roof rather than a wall. */
+  function onAir(ctx, x, y, z, len, h, label, t, roof) {
+    const on = Math.floor(t / 14) % 3 !== 2, col = on ? '#ff5a5a' : '#b04848'; // lit two beats in three; readable when off
+    box(ctx, x, y, len, 0.03, z, h + 1.5, '#1a1214', { noShadow: true, bare: true });
+    if (roof) { post(ctx, x + 0.03, y + 0.03, z - 2, z, '#55606f', 1); post(ctx, x + len - 0.03, y + 0.03, z - 2, z, '#55606f', 1); }
+    signText(ctx, 'L', x, y + 0.03, z + 0.5, len, h, label, h * 0.9, col);
+    if (on) { const c = P(x + len / 2, y + 0.03, z + h / 2); glow(ctx, c[0], c[1], 14 + len * 30, '#ff5a5a', 0.55); }
+  }
+  // ---- small props for fan areas -----------------------------------------------------------
+  /** A pop-up canopy: four poles and a peaked top. */
+  function canopy(ctx, x, y, w, d, z, h, col, col2) {
+    [[0, 0], [w, 0], [0, d], [w, d]].forEach(([a, b]) => post(ctx, x + a, y + b, z, z + h, '#c5ccd6', 1));
+    tent(ctx, x - 0.01, y - 0.01, w + 0.02, d + 0.02, z + h, 6, col, col2 || C.white);
+  }
+  /** A cornhole board: a slanted board with a hole, and a bean bag beside it. */
+  function cornhole(ctx, x, y, col) {
+    const w = 0.09, d = 0.17, top = [P(x, y, 7), P(x + w, y, 7), P(x + w, y + d, 2.5), P(x, y + d, 2.5)];
+    poly(ctx, [P(x + w, y, 2), P(x + w, y, 7), P(x + w, y + d, 2.5)], '#6f4e33');
+    poly(ctx, top, '#c8a26a'); edge(ctx, top, INK, 0.8, true);
+    const s = P(x + w / 2, y + d * 0.55, 4.6); ctx.save(); ctx.translate(s[0], s[1]); ctx.transform(1, 0.5, -1, 0.5, 0, 0); ctx.fillStyle = col; ctx.fillRect(-1.8, -6, 3.6, 12); ctx.restore();
+    const hole = P(x + w / 2, y + d * 0.25, 5.8); ellipse(ctx, hole[0], hole[1], 2.2, 1.2, '#2a1d14');
+    const bag = P(x + w + 0.05, y + d * 0.7, 2); ctx.fillStyle = col; ctx.fillRect(bag[0] - 1.5, bag[1] - 1.5, 3, 2);
+  }
+  /** A small field-goal post for kicking contests. */
+  function goalpost(ctx, x, y, s) {
+    const col = '#f2d24a', base = post(ctx, x, y, 2, 2 + 12 * s, col, 1.6);
+    const l = P(x - 0.09 * s, y, 2 + 12 * s), r = P(x + 0.09 * s, y, 2 + 12 * s);
+    ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(r[0], r[1]);
+    ctx.moveTo(l[0], l[1]); ctx.lineTo(l[0], l[1] - 18 * s); ctx.moveTo(r[0], r[1]); ctx.lineTo(r[0], r[1] - 18 * s); ctx.stroke();
+    const ball = P(x - 0.06, y + 0.12, 2); ctx.fillStyle = '#7a4a2a'; ctx.beginPath(); ctx.ellipse(ball[0], ball[1] - 2, 2.4, 1.5, -0.4, 0, Math.PI * 2); ctx.fill();
+  }
+  /** A bounce house: a soft box with turrets at each corner. */
+  function bounce(ctx, x, y, colA, colB) {
+    const w = 0.22, d = 0.2;
+    box(ctx, x, y, w, d, 2, 11, colA, { noShadow: true, bare: true });
+    wallRect(ctx, 'L', x, y, w, d, 2, 0.25, 0.75, 3, 9, '#2b333d');                    // the mesh window
+    [[0, 0], [w, 0], [0, d], [w, d]].forEach(([a, b], i) => cyl(ctx, x + a, y + b, 3, 2, 16, i % 2 ? colB : colA));
+    tent(ctx, x + 0.02, y + 0.02, w - 0.04, d - 0.04, 13, 7, colB, colA);
+  }
+  /** A game or merch booth: counter, striped awning and a sign on top. */
+  function booth(ctx, x, y, label, col) {
+    const w = 0.2, d = 0.14;
+    box(ctx, x, y, w, d, 2, 7, '#eef1f4', { noShadow: true });
+    wallRect(ctx, 'L', x, y, w, d, 2, 0, 1, 0, 2.5, col);
+    awning(ctx, x - 0.02, y - 0.01, w + 0.04, d + 0.06, 9, col, C.white, 4);
+    box(ctx, x + 0.01, y + d - 0.02, w - 0.02, 0.02, 11.5, 5, '#22303d', { noShadow: true });
+    signText(ctx, 'L', x + 0.01, y + d, 11.5, w - 0.02, 5, label, 5, C.lit);
+  }
+  /** Ring toss: a table of pegs and a few rings in the air. */
+  function ringToss(ctx, x, y, t) {
+    box(ctx, x, y, 0.18, 0.12, 2, 4, '#3aa88f', { noShadow: true });
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) post(ctx, x + 0.03 + i * 0.06, y + 0.03 + j * 0.06, 6, 9, '#f4f1ea', 1);
+    for (let k = 0; k < 2; k++) { const f = ((t * 0.02 + k * 0.5) % 1), p = P(x + 0.09, y + 0.2 - f * 0.14, 6 + Math.sin(f * Math.PI) * 10); ellipse(ctx, p[0], p[1], 2.2, 1.1, null, k ? '#f2b33d' : C.red, 1.2); }
+  }
+
   // ---- buildings -----------------------------------------------------------------------
   // Each takes the lot's back corner (gx = column, gy = row) and draws inside the unit tile.
   // Every level is a different kind of place, so an upgrade reads at a glance.
@@ -1953,6 +2008,8 @@ p.won { margin: 0; }
           box(ctx, gx + x, gy + y, 0.22, 0.24, 2, 12, i % 2 ? '#e9dcc0' : C.cream);
           wallRect(ctx, 'L', gx + x, gy + y, 0.22, 0.24, 2, 0.12, 0.88, 4, 10, C.lit);
           awning(ctx, gx + x - 0.03, gy + y - 0.02, 0.28, 0.34, 14, i % 2 ? '#f2b33d' : team, C.white, 4);
+          box(ctx, gx + x + 0.01, gy + y + 0.2, 0.2, 0.03, 16.5, 5.5, '#2b333d', { noShadow: true });
+          signText(ctx, 'L', gx + x + 0.01, gy + y + 0.23, 16.5, 0.2, 5.5, ['HOT DOGS', 'TACOS', 'PIZZA'][i], 5.5, C.lit);
         });
         box(ctx, gx + 0.14, gy + 0.12, 0.3, 0.2, 2, 11, '#d9d2c2'); wallRect(ctx, 'L', gx + 0.14, gy + 0.12, 0.3, 0.2, 2, 0.1, 0.9, 3, 9, C.lit);
         awning(ctx, gx + 0.11, gy + 0.1, 0.36, 0.28, 13, '#3aa88f', C.white, 4);
@@ -2005,6 +2062,8 @@ p.won { margin: 0; }
           ['L', 'R'].forEach((s) => { wallRect(ctx, s, x, y, w, d, z, 0.04, 0.96, 2, 8, s === 'L' ? '#1f2731' : '#171d25'); for (let c = 1; c < 5; c++) wallRect(ctx, s, x, y, w, d, z, c / 5 - 0.012, c / 5 + 0.012, 2, 8, s === 'L' ? C.concrete : shade(C.concrete, -0.28)); });
         }
         cars(0.14, 0.14, 4, 2, 24, 2);
+        box(ctx, gx + 0.1, gy + 0.64, 0.28, 0.03, 14.5, 7, '#2f6fb3', { noShadow: true, bare: true });
+        signText(ctx, 'L', gx + 0.1, gy + 0.67, 14.5, 0.28, 7, 'P  PARKING', 6.5, C.white);
         cyl(ctx, gx + 0.84, gy + 0.56, 6, 2, 28, '#8a929c');
         // bus bay along the street
         box(ctx, gx + 0.14, gy + 0.76, 0.4, 0.12, 2, 9, S.color);
@@ -2039,6 +2098,8 @@ p.won { margin: 0; }
         ['#f1ede3', team, '#22303d', team].forEach((c, i) => wallRect(ctx, 'L', gx + 0.22, gy + 0.46, 0.42, 0.12, 2, 0.06 + i * 0.235, 0.24 + i * 0.235, 5.5, 10.5, c));
         [[0.16, 0.38], [0.7, 0.38], [0.16, 0.7], [0.7, 0.7]].forEach(([a, b]) => post(ctx, gx + a, gy + b, 2, 15));
         tent(ctx, gx + 0.12, gy + 0.34, 0.62, 0.4, 15, 11, team, C.white);
+        box(ctx, gx + 0.26, gy + 0.72, 0.32, 0.02, 9.5, 5, '#22303d', { noShadow: true });
+        signText(ctx, 'L', gx + 0.26, gy + 0.74, 9.5, 0.32, 5, 'MERCH', 5.5, C.white);
         return;
       }
       if (lv === 2) {
@@ -2073,6 +2134,8 @@ p.won { margin: 0; }
         wallRect(ctx, 'L', x, y, w, d, 2, 0.42, 0.58, 0, 9, '#3d2a22');
         box(ctx, x - 0.02, y - 0.02, w + 0.04, d + 0.04, 22, 2, '#c9c2b2');
         awning(ctx, x + 0.2, y + d, 0.26, 0.1, 11, '#7a2f3a', '#d8b45a', 4);
+        box(ctx, x + 0.12, y + d, 0.42, 0.02, 14, 5.5, '#2b1d17', { noShadow: true });
+        signText(ctx, 'L', x + 0.12, y + d + 0.02, 14, 0.42, 5.5, 'MEMBERS CLUB', 5.5, '#d8b45a');
         tree(ctx, gx + 0.12, gy + 0.88, 0.4); tree(ctx, gx + 0.9, gy + 0.86, 0.4);
         return;
       }
@@ -2082,6 +2145,8 @@ p.won { margin: 0; }
         box(ctx, x, y, w, w, 9, h, '#3f7f98', { top: '#2a3a4a' });
         windows(ctx, x, y, w, w, 9, h, { rows: 6, cols: 4, seed: gx * 3 + gy * 11, base: 3, cap: 3, lit: '#ffe2a6', litRate: 0.7 });
         box(ctx, x - 0.02, y - 0.02, w + 0.04, w + 0.04, 9 + h, 3, '#d8b45a');
+        box(ctx, x + 0.16, y + w, 0.24, 0.02, h - 3, 8, '#1d2a36', { noShadow: true });
+        signText(ctx, 'L', x + 0.16, y + w + 0.02, h - 3, 0.24, 8, 'VIP', 7.5, '#f0d58a');
         return;
       }
       // skyscraper: stepped setbacks, a pool deck on the first one, gilded crown and spire
@@ -2112,6 +2177,8 @@ p.won { margin: 0; }
         wallRect(ctx, 'L', x, y, w, d, 2, 0.42, 0.6, 0, 9, '#4a6a85');
         box(ctx, x - 0.02, y - 0.02, w + 0.04, d + 0.04, 15, 1.5, '#cfd6dd');
         cross(x + w / 2, y + d / 2, 16.8, 0.7);
+        box(ctx, x + 0.06, y + d - 0.02, 0.24, 0.02, 16.5, 5, C.white, { noShadow: true });
+        signText(ctx, 'L', x + 0.06, y + d, 16.5, 0.24, 5, 'CLINIC', 5.5, C.red);
         box(ctx, gx + 0.5, gy + 0.68, 0.26, 0.13, 2, 8, C.white);
         wallRect(ctx, 'L', gx + 0.5, gy + 0.68, 0.26, 0.13, 2, 0, 1, 2.5, 4.5, C.red); wallRect(ctx, 'L', gx + 0.5, gy + 0.68, 0.26, 0.13, 2, 0.62, 0.95, 5, 7.5, '#bfe9ff');
         box(ctx, gx + 0.6, gy + 0.72, 0.05, 0.05, 10, 1.5, '#4f8fd9');
@@ -2126,6 +2193,8 @@ p.won { margin: 0; }
         wallRect(ctx, 'L', x, y, w, d, 2, 0.4, 0.6, 0, 9, '#4a6a85');
         cross(x + w / 2, y + d / 2, h + 2.3, 1);
         box(ctx, x + 0.04, y + d, 0.14, 0.02, 14, 8, C.red);
+        box(ctx, x + 0.2, y + d - 0.03, 0.46, 0.03, h + 2, 6, C.white, { noShadow: true });
+        signText(ctx, 'L', x + 0.2, y + d, h + 2, 0.46, 6, 'MEDICAL CENTER', 6, C.red);
         return;
       }
       // hospital tower with a helipad, linked by a skybridge to a sports-science wing with a rooftop track
@@ -2155,6 +2224,8 @@ p.won { margin: 0; }
         wallRect(ctx, 'L', gx + 0.2, gy + 0.3, 0.5, 0.2, 4, 0.56, 0.68, 0, 9, '#5a4030');
         box(ctx, gx + 0.46, gy + 0.5, 0.1, 0.06, 2, 2, '#8a95a3');
         box(ctx, gx + 0.19, gy + 0.29, 0.52, 0.22, 15, 1.5, '#b9b3a6');
+        box(ctx, gx + 0.23, gy + 0.47, 0.44, 0.02, 16.5, 5, '#22303d', { noShadow: true });
+        signText(ctx, 'L', gx + 0.23, gy + 0.49, 16.5, 0.44, 5, 'FRONT OFFICE', 5.5, C.white);
         car(ctx, gx + 0.34, gy + 0.76, 'x', '#4f8fd9');
         flag(ctx, gx + 0.82, gy + 0.3, 2, S.color, t, 26);
         tree(ctx, gx + 0.84, gy + 0.74, 0.5);
@@ -2167,6 +2238,8 @@ p.won { margin: 0; }
         windows(ctx, x, y, w, d, 7, h - 5, { rows: 3, cols: 4, seed: gx + gy * 13, base: 4, cap: 4 });
         box(ctx, x - 0.02, y - 0.02, w + 0.04, d + 0.04, h + 2, 2.5, '#c9c2b2');
         wallRect(ctx, 'L', x, y, w, d, 2, 0.42, 0.58, 0, 10, '#3d2a22');
+        box(ctx, x + 0.16, y + d, 0.32, 0.02, 11.5, 4.5, '#e6dfcc', { noShadow: true });
+        signText(ctx, 'L', x + 0.16, y + d + 0.02, 11.5, 0.32, 4.5, 'FRONT OFFICE', 5, '#3d2a22');
         flag(ctx, x + 0.12, y + 0.12, h + 4.5, S.color, t);
         return;
       }
@@ -2202,7 +2275,7 @@ p.won { margin: 0; }
         wallRect(ctx, 'L', x, y, w, d, 2, 0.12, 0.5, 4, 9, C.lit); wallRect(ctx, 'L', x, y, w, d, 2, 0.64, 0.86, 0, 9, '#3d2a22');
         wallRect(ctx, 'R', x, y, w, d, 2, 0.25, 0.75, 4, 9, shade(C.lit, -0.18));
         box(ctx, x - 0.02, y - 0.02, w + 0.04, d + 0.04, 14, 1.5, '#55606f');
-        box(ctx, x + 0.04, y + d, 0.16, 0.02, 9.5, 4, C.red);
+        onAir(ctx, x + 0.04, y + d, 9.5, 0.22, 4.5, 'ON AIR', t);
         mast(gx + 0.28, gy + 0.3, 2, 36);
         dish(x + 0.3, y + 0.1, 15.5, 4.5);
         return;
@@ -2214,6 +2287,7 @@ p.won { margin: 0; }
         wallRect(ctx, 'R', x, y, w, d, 2, 0.15, 0.85, 4, 17, '#0d1620'); wallRect(ctx, 'R', x, y, w, d, 2, 0.19, 0.81, 6, 15, Math.floor(t / 14) % 2 ? S.color : '#3fa7d6');
         dish(gx + 0.7, gy + 0.56, h + 2, 7);
         mast(gx + 0.34, gy + 0.42, h + 2, 54);
+        onAir(ctx, x + 0.05, y + d - 0.03, h + 2, 0.26, 6, 'ON AIR', t, true);
         return;
       }
       // headquarters: dish farm on the annex, glass studio tower, full-height video wall, tall mast
@@ -2221,39 +2295,48 @@ p.won { margin: 0; }
       windows(ctx, gx + 0.6, gy + 0.3, 0.3, 0.56, 2, 16, { rows: 1, cols: 2, seed: 9, base: 4, cap: 4, lit: '#9fd8ff' });
       dish(gx + 0.72, gy + 0.42, 18, 9); dish(gx + 0.78, gy + 0.7, 18, 7);
       const x = gx + 0.1, y = gy + 0.26, w = 0.46, d = 0.56, h = 54;
-      box(ctx, x, y, w, d, 2, h, '#2d4f66', { top: '#22303d' });
+      box(ctx, x, y, w, d, 2, h, '#2d4f66', { top: '#22303d', bare: true });
       curtain(ctx, x, y, w, d, 2, h, 6, 4, 41, '#9fd8ff', 0.75);
       wallRect(ctx, 'L', x, y, w, d, 2, 0.06, 0.94, 22, 50, '#0d1620');
       const ph = Math.floor(t / 12) % 3;
       [0, 1, 2].forEach((i) => wallRect(ctx, 'L', x, y, w, d, 2, 0.1 + i * 0.28, 0.34 + i * 0.28, 25, 47, i === ph ? S.color : i === (ph + 1) % 3 ? '#3fa7d6' : '#f2b33d'));
       glow(ctx, P(x + 0.23, y + d, 38)[0], P(x + 0.23, y + d, 38)[1], 28, S.color, 0.4);
       mast(x + 0.23, y + 0.26, h + 2, 54);
+      onAir(ctx, x + 0.08, y + d - 0.03, h + 2, 0.3, 9, 'LIVE', t, true);
     },
 
-    // tailgate lawn -> paved plaza with a big screen -> festival grounds with a Ferris wheel
+    // tailgate lawn -> fan plaza with booths and a bounce house -> festival grounds
     fanzone(ctx, gx, gy, lv, S, t, R) {
+      const at = (a, b) => [gx + a, gy + b];
       if (lv === 1) {
         box(ctx, gx + 0.08, gy + 0.08, 0.84, 0.84, 2, 0.8, '#5c9a6c');
-        tree(ctx, gx + 0.22, gy + 0.2, 0.75);
-        picnic(ctx, gx + 0.5, gy + 0.3); picnic(ctx, gx + 0.26, gy + 0.56); picnic(ctx, gx + 0.62, gy + 0.62);
-        cyl(ctx, gx + 0.82, gy + 0.4, 3.5, 2, 5, '#2b333d');
-        flag(ctx, gx + 0.84, gy + 0.84, 2, S.color, t, 24);
-        tree(ctx, gx + 0.2, gy + 0.84, 0.6);
+        tree(ctx, gx + 0.18, gy + 0.18, 0.75);
+        canopy(ctx, ...at(0.42, 0.14), 0.3, 0.24, 2, 12, S.color, TRIM);
+        picnic(ctx, gx + 0.5, gy + 0.24);
+        cornhole(ctx, ...at(0.16, 0.42), S.color); cornhole(ctx, ...at(0.16, 0.7), S.color);
+        cyl(ctx, gx + 0.82, gy + 0.36, 3.5, 2, 5, '#2b333d');                       // the grill
+        box(ctx, gx + 0.74, gy + 0.46, 0.08, 0.05, 2, 3.5, '#4f8fd9'); box(ctx, gx + 0.84, gy + 0.5, 0.08, 0.05, 2, 3.5, C.red); // coolers
+        picnic(ctx, gx + 0.42, gy + 0.56);
+        goalpost(ctx, gx + 0.66, gy + 0.7, 0.7);
+        flag(ctx, gx + 0.86, gy + 0.86, 2, S.color, t, 24);
         return;
       }
       box(ctx, gx + 0.06, gy + 0.06, 0.88, 0.88, 2, 1, '#cbbfa6');
       if (lv === 2) {
-        tree(ctx, gx + 0.2, gy + 0.22, 0.8);
-        box(ctx, gx + 0.3, gy + 0.14, 0.5, 0.05, 3, 30, '#1a222c');
-        wallRect(ctx, 'L', gx + 0.3, gy + 0.14, 0.5, 0.05, 3, 0.05, 0.95, 8, 28, S.color);
-        if (R.score) signText(ctx, 'L', gx + 0.3, gy + 0.19, 11, 0.5, 20, R.score, 11, C.white);
-        glow(ctx, P(gx + 0.55, gy + 0.3, 20)[0], P(gx + 0.55, gy + 0.3, 20)[1], 26, S.color, 0.35);
-        const c = P(gx + 0.56, gy + 0.6, 3);
-        ellipse(ctx, c[0], c[1], 13, 6.5, '#8fa3ad'); ellipse(ctx, c[0], c[1], 10.5, 5.2, '#4fb4d8'); ellipse(ctx, c[0], c[1] - 1.5, 3.5, 1.8, '#d5f1fb');
-        bench(ctx, gx + 0.3, gy + 0.5); tree(ctx, gx + 0.2, gy + 0.78, 0.8);
+        box(ctx, gx + 0.3, gy + 0.12, 0.5, 0.05, 3, 30, '#1a222c');
+        wallRect(ctx, 'L', gx + 0.3, gy + 0.12, 0.5, 0.05, 3, 0.05, 0.95, 8, 28, S.color);
+        if (R.score) signText(ctx, 'L', gx + 0.3, gy + 0.17, 11, 0.5, 20, R.score, 11, C.white);
+        glow(ctx, P(gx + 0.55, gy + 0.28, 20)[0], P(gx + 0.55, gy + 0.28, 20)[1], 26, S.color, 0.35);
+        tree(ctx, gx + 0.14, gy + 0.18, 0.7);
+        bounce(ctx, ...at(0.1, 0.36), S.color, TRIM);
+        booth(ctx, ...at(0.74, 0.4), 'FACE PAINT', '#b06ab3');
+        picnic(ctx, gx + 0.46, gy + 0.5);
+        ringToss(ctx, ...at(0.3, 0.66), t);
+        booth(ctx, ...at(0.56, 0.7), 'MERCH', S.color);
+        bench(ctx, gx + 0.14, gy + 0.82); tree(ctx, gx + 0.86, gy + 0.86, 0.6);
         return;
       }
-      // festival grounds: Ferris wheel, giant screen, covered stage, food tents, lights overhead
+      // festival grounds: Ferris wheel, giant screen, covered stage, game booths, bounce house, food and merch tents
       const hub = P(gx + 0.28, gy + 0.3, 34), rad = 26;
       [[-0.1, 0.1], [0.1, -0.1]].forEach(([a, b]) => { const q = P(gx + 0.28 + a, gy + 0.3 + b, 3); ctx.strokeStyle = '#aab3bf'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(hub[0], hub[1]); ctx.stroke(); });
       ellipse(ctx, hub[0], hub[1], rad, rad, null, '#e6e9ee', 2); ellipse(ctx, hub[0], hub[1], rad - 5, rad - 5, null, 'rgba(230,233,238,.5)', 1);
@@ -2267,12 +2350,18 @@ p.won { margin: 0; }
       wallRect(ctx, 'L', gx + 0.5, gy + 0.1, 0.42, 0.05, 3, 0.05, 0.95, 10, 34, S.color);
       if (R.score) signText(ctx, 'L', gx + 0.5, gy + 0.15, 13, 0.42, 24, R.score, 12, C.white);
       glow(ctx, P(gx + 0.7, gy + 0.3, 24)[0], P(gx + 0.7, gy + 0.3, 24)[1], 30, S.color, 0.4);
+      bounce(ctx, ...at(0.06, 0.46), '#f2b33d', S.color);
+      ringToss(ctx, ...at(0.34, 0.52), t);
       box(ctx, gx + 0.52, gy + 0.5, 0.36, 0.22, 2, 4, '#3d4957');
       [[0.53, 0.51], [0.87, 0.51], [0.53, 0.71], [0.87, 0.71]].forEach(([a, b]) => post(ctx, gx + a, gy + b, 6, 24, '#c5ccd6', 1.4));
       box(ctx, gx + 0.5, gy + 0.48, 0.4, 0.26, 24, 2.5, '#22303d');
+      signText(ctx, 'L', gx + 0.56, gy + 0.74, 19, 0.28, 4.5, 'MAIN STAGE', 5, C.lit);
       [0.58, 0.7, 0.82].forEach((u, i) => { const q = P(gx + u, gy + 0.74, 23); ellipse(ctx, q[0], q[1], 1.8, 1.8, '#fff1c2'); glow(ctx, q[0], q[1], 8, i % 2 ? S.color : '#fff1c2', 0.8); });
       box(ctx, gx + 0.12, gy + 0.7, 0.16, 0.14, 3, 7, C.white); tent(ctx, gx + 0.1, gy + 0.68, 0.2, 0.18, 10, 7, S.color, C.white);
+      signText(ctx, 'L', gx + 0.13, gy + 0.84, 4.5, 0.14, 4, 'FOOD', 4.5, C.red);
       box(ctx, gx + 0.34, gy + 0.76, 0.14, 0.12, 3, 7, C.white); tent(ctx, gx + 0.32, gy + 0.74, 0.18, 0.16, 10, 7, '#f2b33d', C.white);
+      signText(ctx, 'L', gx + 0.35, gy + 0.88, 4.5, 0.12, 4, 'MERCH', 4.5, '#22303d');
+      goalpost(ctx, gx + 0.9, gy + 0.86, 0.6);
       stringLights(ctx, gx + 0.06, gy + 0.94, gx + 0.94, gy + 0.94, 26, C.lit, S.color);
       post(ctx, gx + 0.06, gy + 0.94, 2, 26, '#8a95a3'); post(ctx, gx + 0.94, gy + 0.94, 2, 26, '#8a95a3');
     },
@@ -2371,9 +2460,6 @@ p.won { margin: 0; }
       person(ctx, gx + 0.58, gy + 0.82, 3, t * 0.1, 2, '#7a2f3a');
     },
     media(ctx, gx, gy, lv, S, t, busy) {
-      const air = Math.floor(t / 12) % 2 ? '#ff5a5a' : '#5a2020', a = P(gx + (lv === 1 ? 0.62 : 0.2), gy + (lv === 1 ? 0.75 : 0.83), lv === 1 ? 12 : 26);
-      ctx.fillStyle = air; ctx.fillRect(a[0] - 4, a[1] - 2, 8, 3.5);
-      if (air === '#ff5a5a') glow(ctx, a[0], a[1], 8, '#ff5a5a', 0.8);
       if (lv >= 2) { // a camera crew interviewing someone out front
         const c = P(gx + 0.3, gy + 0.92, 2);
         ctx.strokeStyle = '#3d4957'; ctx.lineWidth = 0.8; [-3, 0, 3].forEach((d) => { ctx.beginPath(); ctx.moveTo(c[0], c[1] - 7); ctx.lineTo(c[0] + d, c[1]); ctx.stroke(); });
@@ -2385,12 +2471,13 @@ p.won { margin: 0; }
     fanzone(ctx, gx, gy, lv, S, t, busy) {
       const fan = (i) => (i % 3 ? S.color : TRIM);
       if (lv === 1) {
-        gathering(ctx, gx + 0.44, gy + 0.4, gx + 0.7, gy + 0.5, crowd(1, 1, lv, busy), 2, t, 61, fan);
-        gathering(ctx, gx + 0.22, gy + 0.68, gx + 0.44, gy + 0.76, crowd(0, 1, lv, busy), 2, t, 62, fan);
+        gathering(ctx, gx + 0.46, gy + 0.3, gx + 0.68, gy + 0.36, crowd(1, 1, lv, busy), 2, t, 61, fan);
+        gathering(ctx, gx + 0.3, gy + 0.5, gx + 0.38, gy + 0.78, crowd(0, 1, lv, busy), 2, t, 62, fan);
+        gathering(ctx, gx + 0.56, gy + 0.8, gx + 0.7, gy + 0.86, crowd(0, 0.7, lv, busy), 2, t, 63, fan);
         smoke(ctx, gx + 0.82, gy + 0.4, 8, t, 3);
         return;
       }
-      if (lv === 2) { gathering(ctx, gx + 0.26, gy + 0.42, gx + 0.84, gy + 0.86, crowd(2, 2, lv, busy), 2, t, 71, fan, true); return; }
+      if (lv === 2) { gathering(ctx, gx + 0.36, gy + 0.22, gx + 0.7, gy + 0.4, crowd(2, 1.5, lv, busy), 2, t, 71, fan, true); gathering(ctx, gx + 0.5, gy + 0.84, gx + 0.9, gy + 0.92, crowd(1, 1, lv, busy), 2, t, 72, fan); return; }
       gathering(ctx, gx + 0.42, gy + 0.76, gx + 0.92, gy + 0.9, crowd(3, 2.5, lv, busy), 2, t, 81, fan, true);
       gathering(ctx, gx + 0.1, gy + 0.54, gx + 0.4, gy + 0.68, crowd(1, 1, lv, busy), 2, t, 82, fan);
     },
