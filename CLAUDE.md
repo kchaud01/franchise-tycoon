@@ -16,7 +16,7 @@ A stadium-district sim driven by a Sleeper fantasy football league. Solo play is
 - `src/render.js` — the isometric canvas renderer. Buildings are drawn in code from boxes and wall rectangles.
 - `src/studio.js` — Hot Mic, the Ledger / Hot Mic tab (league analysis, the podcast, Legacy). Analysis only: it never changes money, hype or fans.
 - `src/app.js` — DOM interface, save/load (`localStorage` key `franchise-tycoon-v1`), setup flow.
-- `src/style.css`, `src/body.html` — page shell. Single dark theme by design.
+- `src/style.css`, `src/body.html` — page shell. Single dark theme by design: turf green with mint (`--mint`) and gold, Barlow Condensed headlines, IBM Plex Mono for labels and buttons, IBM Plex Sans for text, and clipped corners (`--cut`, `--cut-s`) on buttons and tiles. The Herald keeps its newsprint look. Hot Mic's crest is `badge()` in `studio.js` (SVG, no image files).
 
 ## Rules worth knowing
 - Grid is 5×5, lot keys are `"row-col"`, the stadium occupies `1-1, 1-2, 2-1, 2-2`.
@@ -28,6 +28,7 @@ A stadium-district sim driven by a Sleeper fantasy football league. Solo play is
 - The town ring around the district (`TOWN_PLAN` / `TOWN` in `render.js`) is scenery only: no rules read it. It has five tiers keyed to the stadium level (farm village → metropolis): each `TOWN_PLAN` lot lists what stands there per tier, and `BUSY` sets cars, walkers and lamps. Back rows hold the tall skyline; front rows stay low so they never hide the lots.
 - Night games: `weekResult().night` (about 38% of regular-season games, every playoff game). Broadcast +25%, home concessions +10%. The renderer has no separate night art: every colour passes through `tone()`, which darkens surfaces at night and keeps the colours in `EMIT` lit. Add new light colours to `EMIT`.
 - Map view: wheel or the +/− buttons zoom, drag pans (`zoomBy`, `panBy`, `resetView`).
+- Score ticker (`#ticker`, `tickerHTML()` in `app.js`): a crawl along the bottom of the game screen with every matchup of the latest week that has points (LIVE or FINAL), then the next week's posted pairings with win odds from `FT.Studio.scoring`/`winProb` (or the current week's, marked Kickoff, before any points). Your game is highlighted. Two copies of the run scroll by `-50%` so it loops; it pauses on hover, and reduced-motion users get a still, scrollable bar. `ticker()` only rewrites it when the scores change, so refreshes don't restart the crawl. Display only.
 
 ## League mode
 - `server.js` is authoritative: it reads Sleeper itself, stores state in `data/leagues.json`, and runs the same `engine.js`. The page only sends actions (`POST /api/act`) and renders the view it gets back.

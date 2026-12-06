@@ -576,7 +576,7 @@
   const num = (n) => Math.round(+n || 0).toLocaleString('en-US');
   const epChars = (ep) => ep.lines.reduce((a, l) => a + l.t.length, 0);
   const voiceSel = (h, cur, id, act) => {
-    const opts = Eleven.list || EL_STOCK, list = opts.some((o) => o[0] === cur) ? opts : [[cur, 'Voice ' + cur]].concat(opts);
+    const opts = Eleven.list || EL_STOCK, list = opts.some((o) => o[0] === cur) ? opts : [EL_STOCK.find((o) => o[0] === cur) || [cur, 'Voice ' + cur]].concat(opts);
     return '<label class="st-el-host"><b style="color:' + HOSTS[h].color + '">' + esc(HOSTS[h].short) + '</b><select id="' + id + h + '" aria-label="' + esc(HOSTS[h].short) + '\'s voice">' + list.map((o) => '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select><button class="btn ghost small" data-sa="' + act + '" data-v="' + h + '">▶ Test</button></label>';
   };
   /** League mode: the commissioner's card for the server's ElevenLabs voices. The key lives on the server. */
@@ -618,7 +618,7 @@
   function elevenHTML() {
     if (C && C.shared) return C.producer ? leagueVoiceHTML() : '';
     const c = Eleven.load(), opts = Eleven.list || EL_STOCK;
-    const sel = (h) => { const cur = Eleven.voiceOf(h), list = opts.some((o) => o[0] === cur) ? opts : [[cur, 'Voice ' + cur]].concat(opts); return '<label class="st-el-host"><b style="color:' + HOSTS[h].color + '">' + esc(HOSTS[h].short) + '</b><select id="st-el-' + h + '" aria-label="' + esc(HOSTS[h].short) + '\'s voice">' + list.map((o) => '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select><button class="btn ghost small" data-sa="elTest" data-v="' + h + '">▶ Test</button></label>'; };
+    const sel = (h) => { const cur = Eleven.voiceOf(h), list = opts.some((o) => o[0] === cur) ? opts : [EL_STOCK.find((o) => o[0] === cur) || [cur, 'Voice ' + cur]].concat(opts); return '<label class="st-el-host"><b style="color:' + HOSTS[h].color + '">' + esc(HOSTS[h].short) + '</b><select id="st-el-' + h + '" aria-label="' + esc(HOSTS[h].short) + '\'s voice">' + list.map((o) => '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select><button class="btn ghost small" data-sa="elTest" data-v="' + h + '">▶ Test</button></label>'; };
     return '<details class="card st-el"' + (ui.elOpen ? ' open' : '') + '><summary><b>🎧 ElevenLabs voices</b> <span class="fine">' + (c.key ? (Eleven.bad ? 'off: ' + esc(Eleven.bad) : 'on') : 'optional') + '</span></summary>' +
       '<p class="fine">Paste an API key from elevenlabs.io (Developers › API Keys; give it Text to Speech and Voices read access). The key stays in this browser and is sent only to ElevenLabs, never to the league server. Every line read costs credits: a free account\'s 10,000 a month cover roughly ten one-minute episodes on Multilingual, about twice that on Flash. Replays are free until you reload.</p>' +
       '<div class="row"><input id="st-el-key" type="password" autocomplete="off" spellcheck="false" placeholder="ElevenLabs API key" aria-label="ElevenLabs API key" value="' + esc(c.key) + '"><select id="st-el-model" aria-label="Model">' + Object.keys(EL_MODELS).map((m) => '<option value="' + m + '"' + (m === c.model ? ' selected' : '') + '>' + EL_MODELS[m] + '</option>').join('') + '</select></div>' +
@@ -654,7 +654,7 @@
     const dot = (s) => '<i class="sw" style="background:' + colr(s && s.color, '#93a2b5') + '"></i>';
     const nm = (s) => '<span class="' + (s.me ? 'me' : '') + '">' + dot(s) + esc(s.name) + '</span>';
     const k = '<div class="sl-k">' + esc(sl.kicker || '') + '</div>';
-    if (sl.t === 'title') return '<div class="sl sl-title">' + k + '<div class="sl-mic">🎙</div><h2>' + esc(sl.head) + '</h2><p>' + esc(sl.sub) + '</p><div class="sl-hosts">' + (Array.isArray(sl.hosts) ? sl.hosts : []).filter((h) => HOSTS[h]).map((h) => '<span style="--hc:' + HOSTS[h].color + '"><b>' + esc(HOSTS[h].short) + '</b>' + esc(HOSTS[h].role) + '</span>').join('') + '</div></div>';
+    if (sl.t === 'title') return '<div class="sl sl-title">' + k + badge('sl-badge') + '<h2>' + esc(sl.head) + '</h2><p>' + esc(sl.sub) + '</p><div class="sl-hosts">' + (Array.isArray(sl.hosts) ? sl.hosts : []).filter((h) => HOSTS[h]).map((h) => '<span style="--hc:' + HOSTS[h].color + '"><b>' + esc(HOSTS[h].short) + '</b>' + esc(HOSTS[h].role) + '</span>').join('') + '</div></div>';
     if (sl.t === 'score') return '<div class="sl sl-score">' + k + '<div class="sc"><div class="side win" style="--tc:' + colr(sl.a.color, '#ffd685') + '"><b>' + esc(sl.a.name) + '</b><em>' + r1(sl.a.pts) + '</em></div><div class="vs">FINAL</div><div class="side" style="--tc:' + colr(sl.b.color, '#93a2b5') + '"><b>' + esc(sl.b.name) + '</b><em>' + r1(sl.b.pts) + '</em></div></div></div>';
     if (sl.t === 'versus') return '<div class="sl sl-score">' + k + '<div class="sc"><div class="side win" style="--tc:' + colr(sl.a.color, '#ffd685') + '"><b>' + esc(sl.a.name) + '</b><em>' + Math.round(pc(sl.p)) + '%</em><small>' + esc(sl.ra || '') + '</small></div><div class="vs">VS</div><div class="side" style="--tc:' + colr(sl.b.color, '#93a2b5') + '"><b>' + esc(sl.b.name) + '</b><em>' + Math.round(100 - pc(sl.p)) + '%</em><small>' + esc(sl.rb || '') + '</small></div></div><div class="pbar"><i style="width:' + pc(sl.p) + '%;background:' + colr(sl.a.color, '#ffd685') + '"></i></div></div>';
     if (sl.t === 'scores') return '<div class="sl sl-list">' + k + '<div class="rows two">' + (Array.isArray(sl.rows) ? sl.rows : []).map(([a, b]) => '<div class="r g"><div>' + nm(a) + '<b>' + r1(a.pts) + '</b></div><div class="lo">' + nm(b) + '<b>' + r1(b.pts) + '</b></div></div>').join('') + '</div></div>';
@@ -844,6 +844,41 @@
   }
 
   // ---- view: episodes ----
+
+  // The Hot Mic badge: a gold-rimmed crest with a studio mic, chalk X's and O's, an ON AIR tag and turf. Drawn in SVG, no image files.
+  let badgeN = 0;
+  function badge(cls) {
+    const n = 'hb' + (++badgeN);
+    const shield = 'M100 8 L178 30 L172 120 Q164 152 100 184 Q36 152 28 120 L22 30 Z';
+    const chalk = 'fill="none" stroke="#f4f1e6" stroke-width="3" stroke-linecap="round" opacity=".75"';
+    return '<svg class="' + (cls || 'hm-badge') + '" viewBox="0 0 200 196" role="img" aria-label="Hot Mic">' +
+      '<defs><radialGradient id="' + n + 'g" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#ffcf3a" stop-opacity=".55"/><stop offset="1" stop-color="#ffcf3a" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="' + n + 's" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d4a31"/><stop offset="1" stop-color="#0a1a11"/></linearGradient>' +
+      '<linearGradient id="' + n + 'm" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8f99a0"/><stop offset=".45" stop-color="#f4f6f7"/><stop offset="1" stop-color="#6d767c"/></linearGradient>' +
+      '<clipPath id="' + n + 'c"><path d="' + shield + '"/></clipPath></defs>' +
+      '<circle cx="100" cy="98" r="96" fill="url(#' + n + 'g)"/>' +
+      '<path d="' + shield + '" fill="url(#' + n + 's)"/>' +
+      '<g clip-path="url(#' + n + 'c)"><path d="M0 132 H200 V200 H0 Z" fill="#23803f"/><path d="M0 132 H200" stroke="#f4f1e6" stroke-width="3"/>' +
+      '<path d="M100 132 V196 M60 132 L40 196 M140 132 L160 196" stroke="#f4f1e6" stroke-width="2.5" opacity=".8"/>' +
+      '<path d="M70 150 h8 M122 150 h8 M66 166 h10 M124 166 h10" stroke="#f4f1e6" stroke-width="2.5"/></g>' +
+      '<g ' + chalk + '><path d="M38 44 l10 10 m0 -10 l-10 10 M152 44 l10 10 m0 -10 l-10 10 M40 92 l9 9 m0 -9 l-9 9"/><circle cx="158" cy="96" r="5.5"/><circle cx="44" cy="72" r="5"/>' +
+      '<path d="M156 66 q-12 14 -2 22" stroke-dasharray="4 4"/><path d="M151 86 l3 3 l3 -4"/></g>' +
+      '<g fill="none" stroke-linecap="round"><path d="M64 38 q-12 18 0 36 M54 30 q-18 26 0 52" stroke="#6fdc9a" stroke-width="4"/><path d="M136 38 q12 18 0 36 M146 30 q18 26 0 52" stroke="#6fdc9a" stroke-width="4"/></g>' +
+      '<path d="M72 60 Q72 98 100 98 Q128 98 128 60" fill="none" stroke="#0b0b0b" stroke-width="10" stroke-linecap="round"/>' +
+      '<path d="M72 60 Q72 98 100 98 Q128 98 128 60" fill="none" stroke="#c9d0d4" stroke-width="5" stroke-linecap="round"/>' +
+      '<rect x="80" y="18" width="40" height="64" rx="20" fill="url(#' + n + 'm)" stroke="#0b0b0b" stroke-width="4"/>' +
+      '<path d="M84 32 H116 M82 40 H118 M82 48 H118 M82 56 H118 M84 66 H116" stroke="#3d454a" stroke-width="2.2" opacity=".7"/>' +
+      '<rect x="79" y="58" width="42" height="7" fill="#ffcf3a" stroke="#0b0b0b" stroke-width="2.5"/>' +
+      '<rect x="95" y="98" width="10" height="8" fill="#c9d0d4" stroke="#0b0b0b" stroke-width="2.5"/>' +
+      '<rect x="74" y="104" width="52" height="15" rx="2" fill="#ff4b3a" stroke="#0b0b0b" stroke-width="2.5"/>' +
+      '<text x="100" y="115.5" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, monospace" font-weight="700" font-size="10.5" letter-spacing="2" fill="#fff">ON AIR</text>' +
+      '<path d="' + shield + '" fill="none" stroke="#0b0b0b" stroke-width="10"/><path d="' + shield + '" fill="none" stroke="#ffcf3a" stroke-width="5"/>' +
+      '<g font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="900" font-style="italic" font-size="54" text-anchor="middle" letter-spacing="1">' +
+      '<text x="100" y="164" fill="#e0a400" stroke="#0b0b0b" stroke-width="9" stroke-linejoin="round" paint-order="stroke">HOT MIC</text>' +
+      '<text x="100" y="160" fill="#fbfaf4" stroke="#0b0b0b" stroke-width="6" stroke-linejoin="round" paint-order="stroke">HOT MIC</text></g>' +
+      '</svg>';
+  }
+
   function viewEpisodes() {
     if (ui.open) {
       const ep = episodes().find((e) => e.id === ui.open);
@@ -854,7 +889,7 @@
     const intro = !C.shared ? 'A weekly episode lands after every finished week. Episodes made on Create show up here too.'
       : C.producer ? 'You run Hot Mic for the league. A draft is written after every finished week; only you see it until you publish it. Episodes you make on Create can be published too.'
       : 'Your commissioner\'s podcast for the league.';
-    return '<div class="card"><div class="kicker">' + esc(C.league.name) + '</div><h3>🎙 Hot Mic</h3><p class="fine">' + intro + '</p></div>' +
+    return '<div class="hm-hero">' + badge() + '<div class="hm-word">HOT MIC <span>STUDIO</span></div><div class="hm-league">' + esc(C.league.name) + '</div><p class="fine">' + intro + '</p></div>' +
       (eps.length ? eps.map((e) => '<button class="st-eprow" data-sa="play" data-v="' + esc(e.id) + '"><i>▶</i><span><b>' + esc(e.title) + '</b><em>' + epLabel(e) + ' · ' + e.hosts.map((x) => HOSTS[x].short).join(', ') + ' · ' + STYLES[e.style][0] + ' · ' + (e.secs >= 60 ? Math.round(e.secs / 6) / 10 + ' min' : e.secs + 's') + '</em></span></button>').join('')
         : '<div class="card"><p class="fine">' + (C.shared && !C.producer ? 'No episodes yet. Your commissioner publishes them after finished weeks.' : 'No episodes yet. The first one arrives after your first game day.') + '</p></div>');
   }
