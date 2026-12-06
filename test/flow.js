@@ -11,6 +11,8 @@ const assert = require('assert');
   await page.goto(url);
   await page.click('[data-act="demo"]');
   assert((await page.textContent('#panel')).includes('Your city'), 'a new franchise starts on the look panel');
+  assert(await page.locator('#ticker:not([hidden]) .tk').count() >= 5, 'the score ticker lists the week\'s matchups');
+  assert(await page.locator('#ticker .tk.me').count(), 'your own game is highlighted on the ticker');
   await page.click('[data-act="setsetting"][data-v="beach"]'); await page.click('[data-act="setcolor2"][data-v="#22282f"]');
   assert.deepStrictEqual(await page.evaluate(() => [window.FTApp.state.setting, window.FTApp.state.color2]), ['beach', '#22282f']);
   const lot = async (r, c) => {
