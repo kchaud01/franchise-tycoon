@@ -139,7 +139,7 @@ const U = (p) => new URL('http://x' + p);
   assert.strictEqual((await app.api('GET', U('/api/voices?t=' + admin), {})).voices[0].id, 'abcdefgh12');
   // voice choices are validated; a bad id keeps the old one
   v = await app.api('POST', U('/api/act?t=' + admin), { a: 'settings', v: { voices: { rex: 'abcdefgh12', penny: '../../etc' }, voiceModel: 'eleven_multilingual_v2', voiceBudget: 5000 } });
-  assert.deepStrictEqual([v.voice.voices.rex, v.voice.voices.penny, v.voice.model, v.voice.budget], ['abcdefgh12', 'EXAVITQu4vr4xnAQ5EpL', 'eleven_multilingual_v2', 5000]);
+  assert.deepStrictEqual([v.voice.voices.rex, v.voice.voices.penny, v.voice.model, v.voice.budget], ['abcdefgh12', 'Xb7hH8MSUJpSbSDYk0k2', 'eleven_multilingual_v2', 5000]);
   // voicing: once on the server, every line, with each host's voice; owners fetch the same audio
   const chars = pub.lines.reduce((a, l) => a + l.t.length, 0);
   v = await app.api('POST', U('/api/act?t=' + admin), { a: 'voice', id: pub.id });

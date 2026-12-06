@@ -24,7 +24,7 @@ const PAYOUTS = ['all', 'half', 'top3'];
 // ---- ElevenLabs (Hot Mic voices) ----
 const VOICE_ID = /^[A-Za-z0-9]{8,40}$/;
 const VOICE_MODELS = ['eleven_flash_v2_5', 'eleven_multilingual_v2'];
-const VOICE_DEFAULTS = { rex: 'TX3LPaxmHKxFdv7VOQHJ', penny: 'EXAVITQu4vr4xnAQ5EpL', dusty: 'pqHfZKP75CVOlQylNhV4' }; // Liam, Sarah, Bill
+const VOICE_DEFAULTS = { rex: 'TX3LPaxmHKxFdv7VOQHJ', penny: 'Xb7hH8MSUJpSbSDYk0k2', dusty: 'nPczCjzI2devNBz1zQrb' }; // Liam, Alice, Brian
 const HOST_SPEED = { rex: 1.06, penny: 1.03, dusty: 0.95 };
 /** The ElevenLabs API with the server's own key: list the account's voices, and read one line to an MP3 buffer. */
 function elevenLabs(key) {
