@@ -2,8 +2,9 @@
    app's Ledger / Hot Mic tab (FT.Studio.mount). The Broadcast Center on the map opens it. The analysis, the script writer
    and the history tables are pure functions over the normalized league (they run in Node for test/studio.js);
    nothing here changes money, hype or fans. Voices are Claude's own when the page runs as a Claude artifact
-   (the `tts` capability), otherwise the browser's speech synthesis, best voices first. No account, key or download:
-   a browser without voices plays the episode with captions only. */
+   (the `tts` capability), otherwise the browser's speech synthesis, best voices first. An owner can paste their own
+   ElevenLabs API key (kept in this browser only) to give each host an ElevenLabs voice; that wins over both.
+   A browser without voices plays the episode with captions only. */
 (function (root) {
   'use strict';
   const FT = (root.FT = root.FT || {});
@@ -130,9 +131,9 @@
 
   // ---- the hosts ---------------------------------------------------------------------------
   const HOSTS = {
-    rex: { name: 'Rex Dalton', short: 'Rex', role: 'Play-by-play', color: '#ff9f43', pitch: 1, rate: 1.06, claude: 'glassy', prefer: /(guy|andrew|christopher|eric|david|alex|mark|fred|\bmale)/i },
-    penny: { name: 'Penny Okafor', short: 'Penny', role: 'The money desk', color: '#63d391', pitch: 1.12, rate: 1.03, claude: 'airy', prefer: /(aria|jenny|ava|emma|michelle|samantha|zira|karen|victoria|susan|hazel|serena|female)/i },
-    dusty: { name: 'Dusty Brannigan', short: 'Dusty', role: 'Old-school coach', color: '#7fb2ff', pitch: 0.78, rate: 0.95, claude: 'rounded', prefer: /(ryan|brian|roger|thomas|george|daniel|ralph|oliver|\bmale)/i },
+    rex: { name: 'Rex Dalton', short: 'Rex', role: 'Play-by-play', color: '#ff9f43', pitch: 1, rate: 1.06, claude: 'glassy', eleven: 'TX3LPaxmHKxFdv7VOQHJ', prefer: /(guy|andrew|christopher|eric|david|alex|mark|fred|\bmale)/i },
+    penny: { name: 'Penny Okafor', short: 'Penny', role: 'The money desk', color: '#63d391', pitch: 1.12, rate: 1.03, claude: 'airy', eleven: 'EXAVITQu4vr4xnAQ5EpL', prefer: /(aria|jenny|ava|emma|michelle|samantha|zira|karen|victoria|susan|hazel|serena|female)/i },
+    dusty: { name: 'Dusty Brannigan', short: 'Dusty', role: 'Old-school coach', color: '#7fb2ff', pitch: 0.78, rate: 0.95, claude: 'rounded', eleven: 'pqHfZKP75CVOlQylNhV4', prefer: /(ryan|brian|roger|thomas|george|daniel|ralph|oliver|\bmale)/i },
   };
   const STYLES = { clean: ['Clean', 'family friendly'], spicy: ['Spicy', 'trash talk'], savage: ['Savage', 'no mercy'] };
   const LENGTHS = { '30s': [75, '30 sec'], '1m': [150, '60 sec'], '90s': [225, '90 sec'], '2m': [300, '2 min'] };
@@ -499,6 +500,86 @@
   if (hasDOM && window.claude && typeof window.claude.use === 'function') {
     try { Promise.resolve(window.claude.use('tts')).then((t) => { claudeVoice = t || null; if (el && !(player && player.on)) paint(); }, () => {}); } catch (e) { /* not offered here */ }
   }
+  // ElevenLabs: the owner's own API key, kept in this browser's localStorage and sent only to api.elevenlabs.io.
+  // Each line is fetched as an MP3 once and cached for the session (replays cost no credits); the next line is
+  // fetched while the current one plays. Any error (bad key, quota spent) falls back to the other voices.
+  const EL_STORE = 'franchise-tycoon-elevenlabs', EL_API = 'https://api.elevenlabs.io/v1/';
+  const EL_MODELS = { eleven_flash_v2_5: 'Flash (fast, fewer credits)', eleven_multilingual_v2: 'Multilingual v2 (richest)' };
+  const EL_STOCK = [ // ElevenLabs' default voices, offered until the owner's own list is loaded
+    ['TX3LPaxmHKxFdv7VOQHJ', 'Liam · young, energetic'], ['iP95p4xoKVk53GoZ742B', 'Chris · casual'], ['nPczCjzI2devNBz1zQrb', 'Brian · deep narrator'],
+    ['cjVigY5qzO86Huf0OWal', 'Eric · friendly'], ['IKne3meq5aSn9XLyUdCD', 'Charlie · Australian'], ['JBFqnCBsd6RMkjVDRZzb', 'George · British, warm'],
+    ['pqHfZKP75CVOlQylNhV4', 'Bill · old-timer'], ['onwK4e9ZLuTAKqWW03F9', 'Daniel · British newsreader'], ['EXAVITQu4vr4xnAQ5EpL', 'Sarah · confident'],
+    ['cgSgspJ2msm6clMCkdW9', 'Jessica · bright'], ['Xb7hH8MSUJpSbSDYk0k2', 'Alice · British, crisp'], ['XrExE9yKIg1WjnnlVkGX', 'Matilda · warm'],
+    ['FGY2WhTYpPnrIDTdsKH5', 'Laura · upbeat'], ['pFZP5JQG7iQjIQuC4Bku', 'Lily · British'],
+  ];
+  const Eleven = {
+    cfg: null, list: null, audio: null, cache: new Map(), bad: '',
+    load() {
+      if (this.cfg) return this.cfg;
+      let c = {};
+      try { c = JSON.parse(localStorage.getItem(EL_STORE) || '{}') || {}; } catch (e) { /* no storage */ }
+      this.cfg = { key: String(c.key || ''), model: EL_MODELS[c.model] ? c.model : 'eleven_flash_v2_5', voices: Object.assign({}, c.voices) };
+      return this.cfg;
+    },
+    save(c) {
+      this.cfg = c; this.bad = '';
+      this.cache.forEach((pr) => pr.then((u) => URL.revokeObjectURL(u), () => {})); this.cache.clear();
+      try { if (c.key) localStorage.setItem(EL_STORE, JSON.stringify(c)); else localStorage.removeItem(EL_STORE); } catch (e) { /* no storage */ }
+    },
+    on() { return hasDOM && typeof fetch === 'function' && !!this.load().key && !this.bad; },
+    voiceOf(h) { return this.load().voices[h] || HOSTS[h].eleven; },
+    req(path, opts) {
+      return fetch(EL_API + path, Object.assign({}, opts, { headers: Object.assign({ 'xi-api-key': this.load().key }, opts && opts.headers) })).then((r) => {
+        if (r.ok) return r;
+        return r.json().catch(() => ({})).then((j) => {
+          const d = j && j.detail, err = new Error((d && (d.message || d.status)) || (typeof d === 'string' ? d : '') || 'ElevenLabs answered ' + r.status);
+          err.status = r.status; throw err;
+        });
+      });
+    },
+    voices() {
+      return this.req('voices').then((r) => r.json()).then((j) => {
+        this.list = (j.voices || []).map((v) => [v.voice_id, v.name + (v.labels && (v.labels.description || v.labels.accent) ? ' · ' + (v.labels.description || v.labels.accent) : '') + (v.category && v.category !== 'premade' ? ' (yours)' : '')]);
+        return this.list;
+      });
+    },
+    clip(h, text) {
+      const id = this.voiceOf(h), k = this.load().model + '|' + id + '|' + text;
+      if (!this.cache.has(k)) {
+        if (this.cache.size > 160) { const [old, pr] = this.cache.entries().next().value; this.cache.delete(old); pr.then((u) => URL.revokeObjectURL(u), () => {}); }
+        const pr = this.req('text-to-speech/' + encodeURIComponent(id) + '?output_format=mp3_44100_64', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+          body: JSON.stringify({ text, model_id: this.load().model, voice_settings: { stability: 0.4, similarity_boost: 0.75, speed: clamp(HOSTS[h].rate, 0.8, 1.15) } }),
+        }).then((r) => r.blob()).then((b) => URL.createObjectURL(b));
+        pr.catch(() => this.cache.delete(k));
+        this.cache.set(k, pr);
+      }
+      return this.cache.get(k);
+    },
+    play(url) {
+      this.stop();
+      return new Promise((res, rej) => {
+        const a = new Audio(url);
+        this.audio = a; a.onended = () => res(); a.onerror = () => rej(new Error('This browser could not play the audio.'));
+        Promise.resolve(a.play()).catch(rej);
+      });
+    },
+    stop() { if (this.audio) { try { this.audio.pause(); } catch (e) { /* already gone */ } this.audio = null; } },
+    why(e) {
+      const m = (e && e.message) || 'ElevenLabs did not answer.';
+      return /quota|credit/i.test(m) ? 'Your ElevenLabs credits are used up for this month, so the hosts are back on the other voices.' : e && e.status === 401 ? 'ElevenLabs refused the key (' + m + '). Check it, and that it may use Text to Speech.' : m;
+    },
+  };
+  function elevenHTML() {
+    const c = Eleven.load(), opts = Eleven.list || EL_STOCK;
+    const sel = (h) => { const cur = Eleven.voiceOf(h), list = opts.some((o) => o[0] === cur) ? opts : [[cur, 'Voice ' + cur]].concat(opts); return '<label class="st-el-host"><b style="color:' + HOSTS[h].color + '">' + esc(HOSTS[h].short) + '</b><select id="st-el-' + h + '" aria-label="' + esc(HOSTS[h].short) + '\'s voice">' + list.map((o) => '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select><button class="btn ghost small" data-sa="elTest" data-v="' + h + '">▶ Test</button></label>'; };
+    return '<details class="card st-el"' + (ui.elOpen ? ' open' : '') + '><summary><b>🎧 ElevenLabs voices</b> <span class="fine">' + (c.key ? (Eleven.bad ? 'off: ' + esc(Eleven.bad) : 'on') : 'optional') + '</span></summary>' +
+      '<p class="fine">Paste an API key from elevenlabs.io (Developers › API Keys; give it Text to Speech and Voices read access). The key stays in this browser and is sent only to ElevenLabs, never to the league server. Every line read costs credits: a free account\'s 10,000 a month cover roughly ten one-minute episodes on Multilingual, about twice that on Flash. Replays are free until you reload.</p>' +
+      '<div class="row"><input id="st-el-key" type="password" autocomplete="off" spellcheck="false" placeholder="ElevenLabs API key" aria-label="ElevenLabs API key" value="' + esc(c.key) + '"><select id="st-el-model" aria-label="Model">' + Object.keys(EL_MODELS).map((m) => '<option value="' + m + '"' + (m === c.model ? ' selected' : '') + '>' + EL_MODELS[m] + '</option>').join('') + '</select></div>' +
+      '<div class="st-el-hosts">' + Object.keys(HOSTS).map(sel).join('') + '</div>' +
+      '<div class="row"><button class="btn primary small" data-sa="elSave">Save</button><button class="btn ghost small" data-sa="elLoad">Load my voices</button>' + (c.key ? '<button class="btn ghost small" data-sa="elForget">Forget key</button>' : '') + '</div>' +
+      '<p class="fine st-el-msg" role="status">' + esc(ui.elMsg || '') + '</p></details>';
+  }
   const quality = (v) => (/natural|neural/i.test(v.name) ? 3 : /premium|enhanced|online|wavenet/i.test(v.name) ? 2 : /google/i.test(v.name) ? 1 : 0);
   const Voice = {
     ok: () => typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined',
@@ -600,7 +681,7 @@
       '<p><b>Where the data comes from.</b> Scores, matchups and trades come from ' + (L.source === 'sleeper' ? 'Sleeper' : 'the demo league') + '. Money, fans and franchise values come from Franchise Tycoon itself.</p>' +
       '<p><b>Who\'s favoured.</b> Each team\'s scoring average and spread so far (pulled toward the league average early on). The chance is how often one side\'s score beats the other\'s.</p>' +
       '<p><b>Playoff odds.</b> The rest of the regular season is played 5,000 times. Posted fixtures are used; weeks Sleeper has not posted yet are paired at random. Ties in wins go to points scored.</p>' +
-      '<p><b>Hot Mic.</b> Every finished week gets an automatic episode. Scripts are written in the app from these numbers; the hosts never invent scores. In the Claude preview the hosts use Claude\'s voices; elsewhere they use the best voices your browser has (Edge\'s Natural voices sound the most human). Without any, episodes play with captions.</p></details>';
+      '<p><b>Hot Mic.</b> Every finished week gets an automatic episode. Scripts are written in the app from these numbers; the hosts never invent scores. With your own ElevenLabs key (under any episode\'s player) each host gets an ElevenLabs voice. In the Claude preview the hosts use Claude\'s voices; elsewhere they use the best voices your browser has (Edge\'s Natural voices sound the most human). Without any, episodes play with captions.</p></details>';
     return h;
   }
 
@@ -624,7 +705,7 @@
       h += '<div class="card"><div class="kicker">' + esc(ep.title) + '</div><h3>2 · Review and edit the script</h3><div class="st-stats"><div><span>Words</span><b>' + ep.words + '</b></div><div><span>Read time</span><b>' + ep.secs + 's</b></div><div><span>Lines</span><b>' + ep.lines.length + '</b></div></div>' +
         '<textarea id="st-script" rows="12" spellcheck="true" aria-label="Script">' + esc(scriptText(ep)) + '</textarea><p class="fine">One line per turn, starting with REX:, PENNY: or DUSTY:. Paste Claude\'s script here to replace the draft.</p><div class="row"><button class="btn ghost small" data-sa="apply">Apply my edits</button><button class="btn ghost small" data-sa="copyscript">Copy script</button><button class="btn ghost small" data-sa="dl">Download .txt</button></div></div>';
       h += '<div class="card"><h3>3 · Slides</h3><p class="fine">' + ep.slides.length + ' slides, timed to the lines that mention them.</p><div class="st-thumbs">' + ep.slides.map((s, i) => '<button class="st-thumb" data-sa="jump" data-v="' + i + '" aria-label="Slide ' + (i + 1) + '">' + slideHTML(s) + '</button>').join('') + '</div></div>';
-      h += '<div class="card"><h3>4 · The voice</h3>' + playerHTML(ep, true) + '</div>';
+      h += '<div class="card"><h3>4 · The voice</h3>' + playerHTML(ep, true) + '</div>' + elevenHTML();
       h += '<div class="card"><h3>5 · Publish</h3><p class="fine">' + (C.shared ? 'Publishing puts it on Hot Mic for every owner in the league.' : 'Publishing keeps it on Hot Mic on this device.') + '</p><div class="row"><input id="st-title" maxlength="80" value="' + esc(ep.title) + '" aria-label="Episode title"><button class="btn primary" data-sa="publish">⬆ Publish to Hot Mic</button></div></div>';
     }
     return h;
@@ -633,8 +714,8 @@
   // ---- the player ----
   function playerHTML(ep, inline) {
     const p = player && (player.ep === ep || (ep.id && player.ep.id === ep.id)) ? player : null, i = p ? p.i : 0, line = ep.lines[i], sl = ep.slides[line ? line.s : 0];
-    const voices = !!claudeVoice || (Voice.ok() && Voice.list().length > 0);
-    const tip = claudeVoice ? '<p class="fine">Voiced by Claude.</p>' : voices && Voice.best() < 2 ? '<p class="fine">Your browser only has basic voices. For natural-sounding hosts, open the game in Microsoft Edge, or on a Mac add Premium voices in System Settings › Accessibility › Spoken Content › System voice › Manage Voices.</p>' : '';
+    const eleven = Eleven.on(), voices = eleven || !!claudeVoice || (Voice.ok() && Voice.list().length > 0);
+    const tip = eleven ? '<p class="fine">Voiced by ElevenLabs.</p>' : claudeVoice ? '<p class="fine">Voiced by Claude.</p>' : voices && Voice.best() < 2 ? '<p class="fine">Your browser only has basic voices. For natural-sounding hosts, open the game in Microsoft Edge, or on a Mac add Premium voices in System Settings › Accessibility › Spoken Content › System voice › Manage Voices.</p>' : '';
     return '<div class="st-player' + (inline ? ' inline' : '') + '"><div class="st-stage">' + slideHTML(sl) + '</div>' +
       '<div class="st-cap" aria-live="polite">' + (line ? '<b style="color:' + HOSTS[line.h].color + '">' + esc(HOSTS[line.h].short) + '</b> ' + esc(line.t) : '') + '</div>' +
       '<div class="st-ctl"><button class="btn ghost small" data-sa="prev" aria-label="Previous line">⏮</button><button class="btn primary" data-sa="toggle">' + (p && p.on ? '⏸ Pause' : '▶ Play') + '</button><button class="btn ghost small" data-sa="next" aria-label="Next line">⏭</button>' +
@@ -647,6 +728,7 @@
     if (player) { player.on = false; clearTimeout(player.timer); player.gen++; }
     try { if (Voice.ok()) window.speechSynthesis.cancel(); } catch (e) { /* nothing to stop */ }
     try { if (claudeVoice) claudeVoice.stop(); } catch (e) { /* nothing to stop */ }
+    Eleven.stop();
   }
   function speak() {
     const p = player;
@@ -656,6 +738,19 @@
     paint();
     const gen = ++p.gen, next = () => { if (p.gen !== gen || !p.on) return; p.i++; speak(); };
     const captions = () => { p.timer = setTimeout(next, Math.max(1600, (words(line.t) / WPS) * 1000 + 350)); };
+    if (!ui.mute && Eleven.on()) {
+      Eleven.clip(line.h, line.t).then((url) => {
+        if (p.gen !== gen || !p.on) return;
+        const nx = p.ep.lines[p.i + 1];
+        if (nx) Eleven.clip(nx.h, nx.t).catch(() => {}); // ready before this line ends
+        return Eleven.play(url).then(next);
+      }).catch((e) => {
+        if (p.gen !== gen || !p.on) return;
+        Eleven.bad = Eleven.why(e); ui.elMsg = Eleven.bad; elMsg(); // fall back to the other voices for the rest of the session
+        speak();
+      });
+      return;
+    }
     if (!ui.mute && claudeVoice) {
       const H = HOSTS[line.h];
       Promise.resolve().then(() => claudeVoice.speak(line.t, { voice: H.claude, rate: H.rate, language: 'en' })).then(next, (e) => {
@@ -697,7 +792,7 @@
     if (ui.open) {
       const ep = episodes().find((e) => e.id === ui.open);
       if (ep) return '<button class="btn ghost small" data-sa="back">‹ All episodes</button><div class="card st-ep"><div class="kicker">' + esc(ep.league || C.league.name) + ' · ' + (ep.auto ? 'Weekly episode' : 'By ' + esc(ep.by || 'an owner')) + '</div><h2>' + esc(ep.title) + '</h2>' + playerHTML(ep) +
-        '<div class="row"><button class="btn ghost small" data-sa="copyep" data-v="' + esc(ep.id) + '">Copy script</button>' + (ep.pub && ep.mine ? '<button class="btn ghost small" data-sa="unpublish" data-v="' + esc(ep.id) + '">Remove</button>' : '') + '</div></div>';
+        '<div class="row"><button class="btn ghost small" data-sa="copyep" data-v="' + esc(ep.id) + '">Copy script</button>' + (ep.pub && ep.mine ? '<button class="btn ghost small" data-sa="unpublish" data-v="' + esc(ep.id) + '">Remove</button>' : '') + '</div></div>' + elevenHTML();
     }
     const eps = episodes();
     return '<div class="card"><div class="kicker">' + esc(C.league.name) + '</div><h3>🎙 Hot Mic</h3><p class="fine">A weekly episode lands after every finished week. Episodes made on Create show up here too' + (C.shared ? ' for every owner.' : '.') + '</p></div>' +
@@ -814,8 +909,33 @@
       b.disabled = true;
       Promise.resolve(C.publish(ep)).then(() => { ui.msg = ''; ui.ep = null; ui.step = 1; ui.tab = 'episodes'; ui.open = null; render(); }, (e) => { b.disabled = false; toast((e && e.message) || 'Publishing failed.'); });
     },
+    elSave() { elRead(); ui.elMsg = Eleven.load().key ? 'Saved. Press play to hear the hosts.' : 'No key saved.'; elPaint(); },
+    elLoad(v, b) {
+      elRead();
+      if (!Eleven.load().key) { ui.elMsg = 'Paste your API key first.'; return elPaint(); }
+      b.disabled = true; ui.elMsg = 'Loading your voices…'; elMsg();
+      Eleven.voices().then((l) => { ui.elMsg = l.length + ' voices loaded. Pick one for each host, then Save.'; elPaint(); },
+        (e) => { ui.elMsg = 'Could not list your voices (' + Eleven.why(e) + '). The default voices still work.'; elPaint(); });
+    },
+    elTest(v, b) {
+      elRead();
+      if (!Eleven.load().key) { ui.elMsg = 'Paste your API key first.'; return elMsg(); }
+      if (player && player.on) { stop(); paint(); }
+      b.disabled = true; ui.elMsg = 'Asking ElevenLabs…'; elMsg();
+      const H = HOSTS[v], t = v === 'rex' ? 'Rex Dalton here, and this is Hot Mic!' : v === 'penny' ? 'Penny Okafor on the money desk. Let\'s check the books.' : 'Dusty Brannigan. Back in my day, we tested microphones by yelling.';
+      Eleven.clip(v, t).then((u) => { b.disabled = false; ui.elMsg = H.short + ' sounds like this.'; elMsg(); return Eleven.play(u); })
+        .catch((e) => { b.disabled = false; ui.elMsg = Eleven.why(e); elMsg(); });
+    },
+    elForget() { Eleven.save({ key: '', model: 'eleven_flash_v2_5', voices: {} }); Eleven.list = null; ui.elMsg = 'Key removed from this browser.'; elPaint(); },
     unpublish(v) { Promise.resolve(C.unpublish(v)).then(() => { stop(); ui.open = null; render(); }, (e) => toast((e && e.message) || 'Could not remove it.')); },
   };
+  function elRead() {
+    const g = (id) => el.querySelector('#' + id), c = Eleven.load(), key = g('st-el-key'), model = g('st-el-model'), voices = Object.assign({}, c.voices);
+    Object.keys(HOSTS).forEach((h) => { const s = g('st-el-' + h); if (s && s.value) voices[h] = s.value; });
+    Eleven.save({ key: key ? key.value.trim() : c.key, model: model && EL_MODELS[model.value] ? model.value : c.model, voices });
+  }
+  function elMsg() { const m = el.querySelector('.st-el-msg'); if (m) m.textContent = ui.elMsg || ''; }
+  function elPaint() { const d = el.querySelector('.st-el'); if (d) { ui.elOpen = true; d.outerHTML = elevenHTML(); } if (player) paint(); }
   function onClick(e) {
     const b = e.target.closest('[data-sa]');
     if (!b || b.disabled) return;
