@@ -3619,8 +3619,9 @@ p.won { margin: 0; }
 /* Franchise Tycoon — the Comms Center: league analysis, the Hot Mic podcast and the league's history books.
    Opened from the Broadcast Center on the map or the League tab (FT.Studio.open). The analysis, the script writer
    and the history tables are pure functions over the normalized league (they run in Node for test/studio.js);
-   nothing here changes money, hype or fans. Voices use the browser's own speech synthesis, so there is no
-   account, key or download: a browser without voices plays the episode with captions only. */
+   nothing here changes money, hype or fans. Voices are Claude's own when the page runs as a Claude artifact
+   (the `tts` capability), otherwise the browser's speech synthesis, best voices first. No account, key or download:
+   a browser without voices plays the episode with captions only. */
 (function (root) {
   'use strict';
   const FT = (root.FT = root.FT || {});
@@ -3747,9 +3748,9 @@ p.won { margin: 0; }
 
   // ---- the hosts ---------------------------------------------------------------------------
   const HOSTS = {
-    rex: { name: 'Rex Dalton', short: 'Rex', role: 'Play-by-play', color: '#ff9f43', pitch: 1, rate: 1.06, prefer: /(guy|david|alex|daniel|mark|fred|male)/i },
-    penny: { name: 'Penny Okafor', short: 'Penny', role: 'The money desk', color: '#63d391', pitch: 1.12, rate: 1.03, prefer: /(samantha|zira|jenny|aria|karen|victoria|susan|female|hazel|serena)/i },
-    dusty: { name: 'Dusty Brannigan', short: 'Dusty', role: 'Old-school coach', color: '#7fb2ff', pitch: 0.78, rate: 0.95, prefer: /(george|daniel|ralph|fred|ryan|oliver|male)/i },
+    rex: { name: 'Rex Dalton', short: 'Rex', role: 'Play-by-play', color: '#ff9f43', pitch: 1, rate: 1.06, claude: 'glassy', prefer: /(guy|andrew|christopher|eric|david|alex|mark|fred|\bmale)/i },
+    penny: { name: 'Penny Okafor', short: 'Penny', role: 'The money desk', color: '#63d391', pitch: 1.12, rate: 1.03, claude: 'airy', prefer: /(aria|jenny|ava|emma|michelle|samantha|zira|karen|victoria|susan|hazel|serena|female)/i },
+    dusty: { name: 'Dusty Brannigan', short: 'Dusty', role: 'Old-school coach', color: '#7fb2ff', pitch: 0.78, rate: 0.95, claude: 'rounded', prefer: /(ryan|brian|roger|thomas|george|daniel|ralph|oliver|\bmale)/i },
   };
   const STYLES = { clean: ['Clean', 'family friendly'], spicy: ['Spicy', 'trash talk'], savage: ['Savage', 'no mercy'] };
   const LENGTHS = { '30s': [75, '30 sec'], '1m': [150, '60 sec'], '90s': [225, '90 sec'], '2m': [300, '2 min'] };
@@ -4109,10 +4110,18 @@ p.won { margin: 0; }
   const hasDOM = typeof document !== 'undefined';
   let C = null, el = null, ui = null, player = null;
 
-  // Voices: the browser's own speech synthesis. Each host gets a different voice where the browser has several.
+  // Voices. Inside a Claude artifact the page can speak with Claude's own voices (the `tts` capability), one per
+  // host. Everywhere else it uses the browser's speech synthesis, best voices first: Edge's "Natural" voices and
+  // macOS "Premium"/"Enhanced" voices sound human; the basic system voices sound robotic.
+  let claudeVoice = null;
+  if (hasDOM && window.claude && typeof window.claude.use === 'function') {
+    try { Promise.resolve(window.claude.use('tts')).then((t) => { claudeVoice = t || null; if (el && !(player && player.on)) paint(); }, () => {}); } catch (e) { /* not offered here */ }
+  }
+  const quality = (v) => (/natural|neural/i.test(v.name) ? 3 : /premium|enhanced|online|wavenet/i.test(v.name) ? 2 : /google/i.test(v.name) ? 1 : 0);
   const Voice = {
     ok: () => typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined',
-    list() { try { return (window.speechSynthesis.getVoices() || []).filter((v) => /^en(-|_|$)/i.test(v.lang)); } catch (e) { return []; } },
+    list() { try { return (window.speechSynthesis.getVoices() || []).filter((v) => /^en(-|_|$)/i.test(v.lang)).sort((a, b) => quality(b) - quality(a)); } catch (e) { return []; } },
+    best() { const vs = this.list(); return vs.length ? quality(vs[0]) : -1; },
     forHost(h) {
       const vs = this.list();
       if (!vs.length) return null;
@@ -4120,7 +4129,8 @@ p.won { margin: 0; }
       let chosen = null;
       keys.forEach((k) => {
         const free = vs.filter((v) => !taken[v.name]);
-        const v = free.find((x) => HOSTS[k].prefer.test(x.name)) || free[0] || vs[keys.indexOf(k) % vs.length];
+        const top = free.length ? quality(free[0]) : 0;
+        const v = free.find((x) => quality(x) === top && HOSTS[k].prefer.test(x.name)) || free[0] || vs[keys.indexOf(k) % vs.length];
         taken[v.name] = 1;
         if (k === h) chosen = v;
       });
@@ -4208,7 +4218,7 @@ p.won { margin: 0; }
       '<p><b>Where the data comes from.</b> Scores, matchups and trades come from ' + (L.source === 'sleeper' ? 'Sleeper' : 'the demo league') + '. Money, fans and franchise values come from Franchise Tycoon itself.</p>' +
       '<p><b>Who\'s favoured.</b> Each team\'s scoring average and spread so far (pulled toward the league average early on). The chance is how often one side\'s score beats the other\'s.</p>' +
       '<p><b>Playoff odds.</b> The rest of the regular season is played 5,000 times. Posted fixtures are used; weeks Sleeper has not posted yet are paired at random. Ties in wins go to points scored.</p>' +
-      '<p><b>Hot Mic.</b> Every finished week gets an automatic episode. Scripts are written in the app from these numbers; the hosts never invent scores. Voices are your browser\'s own; without one, episodes play with captions.</p></details>';
+      '<p><b>Hot Mic.</b> Every finished week gets an automatic episode. Scripts are written in the app from these numbers; the hosts never invent scores. In the Claude preview the hosts use Claude\'s voices; elsewhere they use the best voices your browser has (Edge\'s Natural voices sound the most human). Without any, episodes play with captions.</p></details>';
     return h;
   }
 
@@ -4241,18 +4251,20 @@ p.won { margin: 0; }
   // ---- the player ----
   function playerHTML(ep, inline) {
     const p = player && (player.ep === ep || (ep.id && player.ep.id === ep.id)) ? player : null, i = p ? p.i : 0, line = ep.lines[i], sl = ep.slides[line ? line.s : 0];
-    const voices = Voice.ok() && Voice.list().length;
+    const voices = !!claudeVoice || (Voice.ok() && Voice.list().length > 0);
+    const tip = claudeVoice ? '<p class="fine">Voiced by Claude.</p>' : voices && Voice.best() < 2 ? '<p class="fine">Your browser only has basic voices. For natural-sounding hosts, open the game in Microsoft Edge, or on a Mac add Premium voices in System Settings › Accessibility › Spoken Content › System voice › Manage Voices.</p>' : '';
     return '<div class="st-player' + (inline ? ' inline' : '') + '"><div class="st-stage">' + slideHTML(sl) + '</div>' +
       '<div class="st-cap" aria-live="polite">' + (line ? '<b style="color:' + HOSTS[line.h].color + '">' + esc(HOSTS[line.h].short) + '</b> ' + esc(line.t) : '') + '</div>' +
       '<div class="st-ctl"><button class="btn ghost small" data-sa="prev" aria-label="Previous line">⏮</button><button class="btn primary" data-sa="toggle">' + (p && p.on ? '⏸ Pause' : '▶ Play') + '</button><button class="btn ghost small" data-sa="next" aria-label="Next line">⏭</button>' +
       '<span class="st-prog"><i style="width:' + (ep.lines.length ? ((i + (p && p.on ? 0.5 : 0)) / ep.lines.length) * 100 : 0) + '%"></i></span>' +
       '<label class="st-mute"><input type="checkbox" data-sa="mute"' + (ui.mute || !voices ? ' checked' : '') + (voices ? '' : ' disabled') + '> Captions only</label></div>' +
-      (voices ? '' : '<p class="fine">This browser has no speech voices, so the episode plays with captions.</p>') +
+      (voices ? tip : '<p class="fine">This browser has no speech voices, so the episode plays with captions.</p>') +
       (inline ? '' : '<ol class="st-trans">' + ep.lines.map((l, k) => '<li class="' + (k === i ? 'on' : '') + '"><button data-sa="line" data-v="' + k + '"><b style="color:' + HOSTS[l.h].color + '">' + esc(HOSTS[l.h].short) + '</b> ' + esc(l.t) + '</button></li>').join('') + '</ol>') + '</div>';
   }
   function stop() {
     if (player) { player.on = false; clearTimeout(player.timer); player.gen++; }
     try { if (Voice.ok()) window.speechSynthesis.cancel(); } catch (e) { /* nothing to stop */ }
+    try { if (claudeVoice) claudeVoice.stop(); } catch (e) { /* nothing to stop */ }
   }
   function speak() {
     const p = player;
@@ -4261,14 +4273,26 @@ p.won { margin: 0; }
     if (!line) { p.on = false; p.i = 0; paint(); return; }
     paint();
     const gen = ++p.gen, next = () => { if (p.gen !== gen || !p.on) return; p.i++; speak(); };
+    const captions = () => { p.timer = setTimeout(next, Math.max(1600, (words(line.t) / WPS) * 1000 + 350)); };
+    if (!ui.mute && claudeVoice) {
+      const H = HOSTS[line.h];
+      Promise.resolve().then(() => claudeVoice.speak(line.t, { voice: H.claude, rate: H.rate, language: 'en' })).then(next, (e) => {
+        if (p.gen !== gen || !p.on) return; // stopped or skipped: the replaced line rejects, nothing to do
+        if (e && /stop/i.test(e.code || '')) { p.on = false; paint(); return; } // the viewer stopped it from Claude's own control
+        if (e && e.code === 'not_granted') { claudeVoice = null; paint(); }
+        captions();
+      });
+      return;
+    }
     const voice = !ui.mute && Voice.ok() && Voice.forHost(line.h);
     if (voice) {
       const u = new SpeechSynthesisUtterance(line.t), H = HOSTS[line.h];
-      u.voice = voice; u.lang = voice.lang; u.pitch = H.pitch; u.rate = H.rate;
+      // pitch changes make good voices sound processed, so only the basic voices get them
+      u.voice = voice; u.lang = voice.lang; u.pitch = quality(voice) >= 2 ? 1 : H.pitch; u.rate = H.rate;
       u.onend = next; u.onerror = next;
       p.timer = setTimeout(next, (words(line.t) / WPS) * 1000 * 2.2 + 4000); // a voice that never reports its end
       window.speechSynthesis.speak(u);
-    } else p.timer = setTimeout(next, Math.max(1600, (words(line.t) / WPS) * 1000 + 350));
+    } else captions();
   }
   function play(ep, from) {
     stop();
