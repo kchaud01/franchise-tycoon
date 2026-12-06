@@ -1,4 +1,4 @@
-/* Franchise Tycoon — the Comms Center: league analysis, the Press Box podcast and the league's history books.
+/* Franchise Tycoon — the Comms Center: league analysis, the Hot Mic podcast and the league's history books.
    Opened from the Broadcast Center on the map or the League tab (FT.Studio.open). The analysis, the script writer
    and the history tables are pure functions over the normalized league (they run in Node for test/studio.js);
    nothing here changes money, hype or fans. Voices use the browser's own speech synthesis, so there is no
@@ -145,9 +145,9 @@
   const ORDER = ['recap', 'preview', 'race', 'money', 'season'];
   const SEG_HOST = { recap: 'rex', preview: 'dusty', race: 'dusty', money: 'penny', season: 'rex' };
   const INTRO = {
-    rex: { clean: ['Welcome to the Press Box. I\'m Rex Dalton, and this is {ep}.', 'Hello and welcome to the Press Box, I\'m Rex Dalton. It\'s {ep}.'], spicy: ['It\'s the Press Box! Rex Dalton here, and {league} has some explaining to do.', 'Rex Dalton in the Press Box, and boy, {league} gave us plenty to talk about.'], savage: ['The Press Box is live. I\'m Rex Dalton, and nobody in {league} is safe today.', 'Rex Dalton here. I\'ve watched the tape from {league}, and I want an apology.'] },
-    penny: { clean: ['Hello and welcome to the Press Box. I\'m Penny Okafor, and this is {ep}.', 'Penny Okafor here in the Press Box with {ep}.'], spicy: ['Penny Okafor on the money desk, and somebody in {league} is bleeding cash.', 'It\'s Penny Okafor. I\'ve got the numbers, and {league} won\'t like all of them.'], savage: ['Penny Okafor here. I have seen the books, {league}, and it is not pretty.', 'Penny Okafor. Some of you in {league} run your franchise like a lemonade stand in the rain.'] },
-    dusty: { clean: ['Dusty Brannigan here in the Press Box. Pull up a chair, it\'s {ep}.', 'Good to have you. Dusty Brannigan, and this is {ep}.'], spicy: ['Dusty Brannigan. Thirty years in football, and {league} still finds new ways to surprise me.', 'It\'s Dusty Brannigan, and I\'ve got my red pen out for {league}.'], savage: ['Dusty Brannigan. I\'ve coached bad teams, and some of {league} would still make me blush.', 'Dusty Brannigan here. Sit down, {league}. This is going to sting.'] },
+    rex: { clean: ['Welcome to Hot Mic. I\'m Rex Dalton, and this is {ep}.', 'Hello and welcome to Hot Mic, I\'m Rex Dalton. It\'s {ep}.'], spicy: ['It\'s Hot Mic! Rex Dalton here, and {league} has some explaining to do.', 'Rex Dalton on Hot Mic, and boy, {league} gave us plenty to talk about.'], savage: ['Hot Mic is live. I\'m Rex Dalton, and nobody in {league} is safe today.', 'Rex Dalton here. I\'ve watched the tape from {league}, and I want an apology.'] },
+    penny: { clean: ['Hello and welcome to Hot Mic. I\'m Penny Okafor, and this is {ep}.', 'Penny Okafor here on Hot Mic with {ep}.'], spicy: ['Penny Okafor on the money desk, and somebody in {league} is bleeding cash.', 'It\'s Penny Okafor. I\'ve got the numbers, and {league} won\'t like all of them.'], savage: ['Penny Okafor here. I have seen the books, {league}, and it is not pretty.', 'Penny Okafor. Some of you in {league} run your franchise like a lemonade stand in the rain.'] },
+    dusty: { clean: ['Dusty Brannigan here on Hot Mic. Pull up a chair, it\'s {ep}.', 'Good to have you. Dusty Brannigan, and this is {ep}.'], spicy: ['Dusty Brannigan. Thirty years in football, and {league} still finds new ways to surprise me.', 'It\'s Dusty Brannigan, and I\'ve got my red pen out for {league}.'], savage: ['Dusty Brannigan. I\'ve coached bad teams, and some of {league} would still make me blush.', 'Dusty Brannigan here. Sit down, {league}. This is going to sting.'] },
   };
   const HELLO = {
     rex: ['And I\'m Rex Dalton on the call.', 'Rex Dalton alongside.'],
@@ -186,9 +186,9 @@
     },
   };
   const OUTRO = {
-    rex: { clean: ['That\'s the Press Box. Keep those lineups tight, and we\'ll see you next week.'], spicy: ['That\'s the show. Set your lineups and stop making excuses.'], savage: ['That\'s it from the Press Box. If you got roasted today, try being better.'] },
+    rex: { clean: ['That\'s Hot Mic. Keep those lineups tight, and we\'ll see you next week.'], spicy: ['That\'s the show. Set your lineups and stop making excuses.'], savage: ['That\'s it from Hot Mic. If you got roasted today, try being better.'] },
     penny: { clean: ['That\'s the bottom line. Spend wisely, and see you next week.'], spicy: ['That\'s the bottom line. Balance your books, people.'], savage: ['That\'s the show. If you\'re in the red, stop listening and start building.'] },
-    dusty: { clean: ['That\'s all from the Press Box. Go get \'em.'], spicy: ['That\'s the show. Now go set a lineup like you mean it.'], savage: ['We\'re done here. Some of you have a lot of film to watch.'] },
+    dusty: { clean: ['That\'s all from Hot Mic. Go get \'em.'], spicy: ['That\'s the show. Now go set a lineup like you mean it.'], savage: ['We\'re done here. Some of you have a lot of film to watch.'] },
   };
   const by = (style, clean, spicy, savage) => (style === 'savage' ? savage : style === 'spicy' ? spicy : clean);
 
@@ -347,7 +347,7 @@
     const all = opts.angles || angles(ctx), picked = opts.picked || [];
     const week = ctx.previewWeek && kinds.indexOf('preview') >= 0 && kinds.length === 1 ? ctx.previewWeek : ctx.recapWeek || ctx.previewWeek || 0;
     const title = 'Week ' + week + ' · ' + (kinds.length === ORDER.length ? 'Full Show' : kinds.map((k) => KINDS[k][0]).join(' + '));
-    const slides = [{ t: 'title', kicker: L.name + ' · ' + L.season, head: 'The Press Box', sub: title, hosts }], lines = [];
+    const slides = [{ t: 'title', kicker: L.name + ' · ' + L.season, head: 'Hot Mic', sub: title, hosts }], lines = [];
     let used = 0;
     const say = (h, t, s) => { t = String(t).replace(/\s+/g, ' ').trim(); if (!t) return; lines.push({ h, t, s }); used += words(t); };
     const hostFor = (i) => hosts[i % hosts.length];
@@ -420,7 +420,7 @@
     const hosts = (opts.hosts || ['rex']).filter((h) => HOSTS[h]), style = STYLES[opts.style] ? opts.style : 'spicy', len = LENGTHS[opts.length] || LENGTHS['1m'];
     const kinds = ORDER.filter((k) => (opts.kinds || ORDER).indexOf(k) >= 0), picked = opts.picked || [];
     const facts = (all || angles(ctx)).filter((a) => !a.opener && kinds.indexOf(a.seg) >= 0).sort((a, b) => (picked.indexOf(b.id) >= 0) - (picked.indexOf(a.id) >= 0) || b.weight - a.weight);
-    return 'Write a script for "The Press Box", a short podcast about our fantasy football league, ' + ctx.league.name + ' (' + ctx.league.season + '). ' +
+    return 'Write a script for "Hot Mic", a short podcast about our fantasy football league, ' + ctx.league.name + ' (' + ctx.league.season + '). ' +
       'The league also plays Franchise Tycoon, a sim where every team runs a stadium district: fans, hype, ticket sales and franchise value come from each week\'s real fantasy result.\n\n' +
       'Hosts:\n' + hosts.map((h) => '- ' + HOSTS[h].short.toUpperCase() + ' (' + HOSTS[h].name + ', ' + HOSTS[h].role.toLowerCase() + ')' + (h === 'rex' ? ': energetic play-by-play voice.' : h === 'penny' ? ': sharp, dry, everything is a balance sheet.' : ': grumpy former coach, everything was better in his day.')).join('\n') + '\n\n' +
       'Episode: ' + kinds.map((k) => KINDS[k][0] + ' (' + KINDS[k][1].toLowerCase() + ')').join('; ') + '.\n' +
@@ -538,7 +538,7 @@
     const v = C.recapWeeks().slice().reverse().map((w) => {
       const ctx = Object.assign(baseCtx(w, w + 1 <= (C.league.lastWeek || 17) ? w + 1 : null), { sims: 1500 });
       const ep = writeEpisode(ctx, { kinds: ['recap', 'race', 'preview'], hosts: ['rex', 'penny', 'dusty'], length: '90s', style: 'spicy', seed: hashOf(C.league.leagueId || '', w) });
-      return Object.assign(ep, { id: 'auto-' + w, auto: true, by: 'The Press Box' });
+      return Object.assign(ep, { id: 'auto-' + w, auto: true, by: 'Hot Mic' });
     });
     ui.auto = { k: key, v };
     return v;
@@ -590,7 +590,7 @@
       '<p><b>Where the data comes from.</b> Scores, matchups and trades come from ' + (L.source === 'sleeper' ? 'Sleeper' : 'the demo league') + '. Money, fans and franchise values come from Franchise Tycoon itself.</p>' +
       '<p><b>Who\'s favoured.</b> Each team\'s scoring average and spread so far (pulled toward the league average early on). The chance is how often one side\'s score beats the other\'s.</p>' +
       '<p><b>Playoff odds.</b> The rest of the regular season is played 5,000 times. Posted fixtures are used; weeks Sleeper has not posted yet are paired at random. Ties in wins go to points scored.</p>' +
-      '<p><b>The Press Box.</b> Every finished week gets an automatic episode. Scripts are written in the app from these numbers; the hosts never invent scores. Voices are your browser\'s own; without one, episodes play with captions.</p></details>';
+      '<p><b>Hot Mic.</b> Every finished week gets an automatic episode. Scripts are written in the app from these numbers; the hosts never invent scores. Voices are your browser\'s own; without one, episodes play with captions.</p></details>';
     return h;
   }
 
@@ -722,7 +722,7 @@
     const tabs = [['board', '‹ League'], ['create', 'Create'], ['episodes', 'Episodes'], ['legacy', 'Legacy']];
     const body = ui.tab === 'create' ? viewCreate() : ui.tab === 'episodes' ? viewEpisodes() : ui.tab === 'legacy' ? viewLegacy() : viewBoard();
     const keep = el.querySelector('.st-body'), top = keep ? keep.scrollTop : 0;
-    el.innerHTML = '<div class="st-frame"><header class="st-head"><div class="st-brand"><span class="st-logo">🎙</span><div><b>Comms Center</b><span>' + esc(C.league.name) + ' · The Press Box</span></div></div><button class="btn ghost small" data-sa="close" aria-label="Close the Comms Center">Close ✕</button></header>' +
+    el.innerHTML = '<div class="st-frame"><header class="st-head"><div class="st-brand"><span class="st-logo">🎙</span><div><b>Comms Center</b><span>' + esc(C.league.name) + ' · Hot Mic</span></div></div><button class="btn ghost small" data-sa="close" aria-label="Close the Comms Center">Close ✕</button></header>' +
       '<nav class="st-tabs" role="tablist">' + tabs.map(([k2, t]) => '<button role="tab" aria-selected="' + (ui.tab === k2) + '" class="' + (ui.tab === k2 ? 'on' : '') + '" data-sa="tab" data-v="' + k2 + '">' + t + '</button>').join('') + '</nav><div class="st-body">' + body + '</div></div>';
     const nb = el.querySelector('.st-body');
     if (nb && ui.keepScroll) nb.scrollTop = top;

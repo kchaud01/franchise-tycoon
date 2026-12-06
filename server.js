@@ -299,7 +299,7 @@ function createApp(opts) {
         break;
       }
       case 'color': must(/^#[0-9a-f]{6}$/i.test(b.v), 'Unknown colour.'); f.color = b.v; break;
-      case 'episode': { // a Press Box episode an owner made in the Comms Center, shared with the whole league
+      case 'episode': { // a Hot Mic episode an owner made in the Comms Center, shared with the whole league
         const ep = cleanEpisode(b.ep);
         must(ep, 'That episode could not be read.');
         const list = (lg.episodes = lg.episodes || []);

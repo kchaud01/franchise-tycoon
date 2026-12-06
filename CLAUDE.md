@@ -14,7 +14,7 @@ A stadium-district sim driven by a Sleeper fantasy football league. Solo play is
 - `src/engine.js` — all game rules. Pure functions over plain JSON state; runs in Node. **Every number that affects money, hype, fans or value lives here.** The UI never computes them.
 - `src/league.js` — Sleeper API client and demo-season generator. Both produce the same normalized `league` object (documented at the top of the file).
 - `src/render.js` — the isometric canvas renderer. Buildings are drawn in code from boxes and wall rectangles.
-- `src/studio.js` — the Comms Center (league analysis, the Press Box podcast, Legacy). Analysis only: it never changes money, hype or fans.
+- `src/studio.js` — the Comms Center (league analysis, the Hot Mic podcast, Legacy). Analysis only: it never changes money, hype or fans.
 - `src/app.js` — DOM interface, save/load (`localStorage` key `franchise-tycoon-v1`), setup flow.
 - `src/style.css`, `src/body.html` — page shell. Single dark theme by design.
 

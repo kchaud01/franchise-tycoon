@@ -532,7 +532,7 @@
   const EP_KEY = () => 'franchise-tycoon-episodes-' + L.leagueId, HIST_KEY = (id) => 'franchise-tycoon-legacy-v1-' + id;
   function commsCard(inBuilding) {
     const has = Object.values(S.grid).some((b) => b.type === 'media');
-    return '<button class="card teaser comms" data-act="studio"><span class="mast-sm">🎙 Comms Center</span><span class="ed">The Press Box podcast · analysis · legacy</span><b>' +
+    return '<button class="card teaser comms" data-act="studio"><span class="mast-sm">🎙 Comms Center</span><span class="ed">Hot Mic podcast · analysis · legacy</span><b>' +
       (inBuilding ? 'Step into the studio' : has ? 'Tune in from your Broadcast Center' : 'League analysis, weekly episodes and the history books') + '</b><em>Open the Comms Center →</em></button>';
   }
   function colorOf(rid) {

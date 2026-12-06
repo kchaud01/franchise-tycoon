@@ -1,4 +1,4 @@
-// The Comms Center: analysis, the Press Box writer, Legacy from Sleeper history, and shared episodes. Run: node test/studio.js
+// The Comms Center: analysis, the Hot Mic writer, Legacy from Sleeper history, and shared episodes. Run: node test/studio.js
 const assert = require('assert');
 const FT = require('../src/engine.js');
 require('../src/league.js');
