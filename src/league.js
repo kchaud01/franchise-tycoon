@@ -43,7 +43,8 @@
   }
 
   /** Step 2: pull a whole league season and normalize it. */
-  async function loadLeague(leagueId, userId) {
+  async function loadLeague(leagueId, userId, opts) {
+    const lite = !!(opts && opts.lite); // a past season for the history books: no trades
     const [lg, rosters, users, state] = await Promise.all([
       get('/league/' + leagueId), get('/league/' + leagueId + '/rosters'), get('/league/' + leagueId + '/users'), get('/state/nfl'),
     ]);
@@ -65,7 +66,7 @@
 
     const weekNums = [];
     for (let w = 1; w <= through; w++) weekNums.push(w);
-    const rawTrades = await Promise.all(weekNums.map((w) => get('/league/' + leagueId + '/transactions/' + w).catch(() => null)));
+    const rawTrades = lite ? [] : await Promise.all(weekNums.map((w) => get('/league/' + leagueId + '/transactions/' + w).catch(() => null)));
     const raw = await Promise.all(weekNums.map((w) => get('/league/' + leagueId + '/matchups/' + w).catch(() => null)));
     let bracket = null;
     if (through >= playoffStart) bracket = await get('/league/' + leagueId + '/winners_bracket').catch(() => null);
@@ -93,9 +94,19 @@
       weeks[w] = { complete, live: !complete && w === current, teams: tm };
     });
     if (done) lastWeek = Math.max(0, ...Object.keys(weeks).map(Number).filter((w) => weeks[w].complete));
+    // final places from the bracket: the title game (p 1) gives first and second, the third-place game third and fourth
+    const places = {};
+    (bracket || []).forEach((m) => {
+      if (m.p === 1 && m.w != null) { places[m.w] = 1; if (m.l != null) places[m.l] = 2; }
+      if (m.p === 3 && m.w != null) { places[m.w] = 3; if (m.l != null) places[m.l] = 4; }
+    });
+    const playoffTeams = {};
+    (bracket || []).forEach((m) => [m.t1, m.t2].forEach((rid) => { if (typeof rid === 'number') playoffTeams[rid] = 1; }));
     return {
       source: 'sleeper', leagueId, name: lg.name, season: String(lg.season), playoffStart, lastWeek,
-      myRosterId: mine ? mine.rosterId : null, teams: teams.map((t) => ({ rosterId: t.rosterId, name: t.name, owner: t.owner })),
+      prevId: lg.previous_league_id && lg.previous_league_id !== '0' ? String(lg.previous_league_id) : null,
+      playoffSpots: settings.playoff_teams || null, places, inPlayoffs: Object.keys(playoffTeams).map(Number),
+      myRosterId: mine ? mine.rosterId : null, teams: teams.map((t) => ({ rosterId: t.rosterId, name: t.name, owner: t.owner, ownerId: t.ownerId || null })),
       players: {}, weeks, ppw, trades, syncedAt: Date.now(), seasonStart: (sameSeason && state && state.season_start_date) || null,
     };
   }
@@ -113,6 +124,21 @@
       if (p) league.players[id] = { n: p.position === 'DEF' ? (p.first_name + ' ' + p.last_name) : ((p.first_name || '').charAt(0) + '. ' + (p.last_name || '')), pos: p.position || '' };
     });
     return true;
+  }
+
+  /** Past seasons of a Sleeper league, newest first, following previous_league_id back up to `max` seasons.
+      Each is a normalized league (see the top of this file) with `places` from the final bracket. */
+  async function loadHistory(leagueId, max) {
+    const out = [];
+    let lg = await get('/league/' + leagueId);
+    let prev = lg && lg.previous_league_id && lg.previous_league_id !== '0' ? String(lg.previous_league_id) : null;
+    while (prev && out.length < (max || 6)) {
+      const past = await loadLeague(prev, null, { lite: true }).catch(() => null);
+      if (!past) break;
+      if (Object.values(past.weeks).some((w) => w.complete)) out.push(past);
+      prev = past.prevId;
+    }
+    return out;
   }
 
   // ---- Demo league -----------------------------------------------------------------
@@ -169,7 +195,7 @@
       weeks[w] = { complete: true, live: false, teams: tm };
       ring.splice(1, 0, ring.pop());
     }
-    const league = { source: 'demo', leagueId: 'demo-' + (seed || 2026), name: 'Demo League', season: '2026', playoffStart: 15, lastWeek: 16, myRosterId: 1, teams, players, weeks, trades, ppw: {}, seed: seed || 2026 };
+    const league = { source: 'demo', leagueId: 'demo-' + (seed || 2026), name: 'Demo League', season: '2026', playoffStart: 15, lastWeek: 16, playoffSpots: 4, myRosterId: 1, teams, players, weeks, trades, ppw: {}, seed: seed || 2026 };
     // Playoffs: top four, two rounds. Everyone else plays consolation games.
     const order = Object.values(FT.standings(league, 14)).sort((a, b) => a.rank - b.rank).map((x) => x.rid);
     const round = (w, pairs, playoffPairs) => {
@@ -204,7 +230,34 @@
     }
   }
 
-  FT.Sleeper = { findLeagues, loadLeague, loadNames };
+  /** Final places when there is no bracket to read (demo seasons): the last playoff game is the final,
+      and the two semi-final losers are third and fourth by their semi-final score. */
+  function placesFromWeeks(league) {
+    const ws = Object.keys(league.weeks).map(Number).filter((w) => league.weeks[w].complete).sort((a, b) => b - a), out = {};
+    const games = (w) => { const wk = league.weeks[w], seen = {}, g = []; for (const id in wk.teams) { const a = +id, b = FT.opponentOf(wk, a); if (b == null || seen[a] || !wk.teams[a].playoff) continue; seen[a] = seen[b] = 1; g.push(wk.teams[a].pts >= wk.teams[b].pts ? [a, b, wk.teams[b].pts] : [b, a, wk.teams[a].pts]); } return g; };
+    const finals = ws.length ? games(ws[0]) : [];
+    if (finals.length !== 1) return out;
+    out[finals[0][0]] = 1; out[finals[0][1]] = 2;
+    const semis = ws.length > 1 ? games(ws[1]).filter((g) => !out[g[1]]) : [];
+    semis.sort((a, b) => b[2] - a[2]).forEach((g, i) => { if (i < 2) out[g[1]] = 3 + i; });
+    return out;
+  }
+  /** Generated past seasons for the demo league: the same ten teams, other seeds. */
+  function demoHistory(league, count) {
+    const out = [], seed = league.seed || 2026;
+    for (let i = 1; i <= (count || 4); i++) {
+      const past = demoLeague(seed - i * 101, 16);
+      past.season = String(+league.season - i);
+      past.places = placesFromWeeks(past);
+      past.playoffSpots = 4;
+      out.push(past);
+    }
+    return out;
+  }
+
+  FT.Sleeper = { findLeagues, loadLeague, loadNames, loadHistory };
+  FT.placesFromWeeks = placesFromWeeks;
+  FT.demoHistory = demoHistory;
   FT.demoLeague = demoLeague;
   FT.setDemoWeek = setDemoWeek;
   if (typeof module !== 'undefined' && module.exports) module.exports = FT;

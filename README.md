@@ -6,6 +6,15 @@ A stadium-district sim driven by your Sleeper fantasy football league.
 
 Open `dist/franchise-tycoon.html` in a browser. Enter a Sleeper username or play the demo league. Nothing to install.
 
+## The Comms Center
+
+Tap your Broadcast Center on the map (or the Comms Center card on the League tab, or Menu) to open the league's studio:
+
+- **League**: who's favoured this week, playoff and last-place odds from 5,000 simulated finishes, franchise values, and your own season.
+- **Create**: make an episode of *The Press Box*. Pick up to three hosts, the kinds of segment, a length and a tone, tick the storylines you want, and the script is written from your league's real numbers. Edit it, play it with your browser's voices, then publish it. "Copy Claude's prompt" gives you everything needed to have Claude write the script instead.
+- **Episodes**: an automatic episode after every finished week, plus everything owners have published. In league mode published episodes are shared with the whole league.
+- **Legacy**: champions and top four year by year, trophy case, records book, all-time standings and hall of shame, from your league's past seasons on Sleeper.
+
 ## League mode
 
 League mode puts every owner in one shared game and posts a weekly table of bonus points for the commissioner to add to fantasy scores in Sleeper. It needs the small server in this folder running somewhere every owner can reach.
