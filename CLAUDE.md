@@ -16,7 +16,7 @@ A stadium-district sim driven by a Sleeper fantasy football league. Solo play is
 - `src/render.js` — the isometric canvas renderer. Buildings are drawn in code from boxes and wall rectangles.
 - `src/studio.js` — Hot Mic, the Ledger / Hot Mic tab (league analysis, the podcast, Legacy). Analysis only: it never changes money, hype or fans.
 - `src/app.js` — DOM interface, save/load (`localStorage` key `franchise-tycoon-v1`), setup flow.
-- `src/style.css`, `src/body.html` — page shell. Single dark theme by design.
+- `src/style.css`, `src/body.html` — page shell. Single dark theme by design: turf green with mint (`--mint`) and gold, Barlow Condensed headlines, IBM Plex Mono for labels and buttons, IBM Plex Sans for text, and clipped corners (`--cut`, `--cut-s`) on buttons and tiles. The Herald keeps its newsprint look. Hot Mic's crest is `badge()` in `studio.js` (SVG, no image files).
 
 ## Rules worth knowing
 - Grid is 5×5, lot keys are `"row-col"`, the stadium occupies `1-1, 1-2, 2-1, 2-2`.
