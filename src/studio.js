@@ -687,44 +687,39 @@
     return pub.concat(auto).sort((a, b) => b.week - a.week || (b.at || 0) - (a.at || 0));
   }
 
-  // ---- view: league board ----
-  function viewBoard() {
-    const L = C.league, R = C.recapWeek(), P = C.previewWeek(), mode = ui.board;
-    const eps = episodes(), feat = eps[0];
-    let h = feat ? '<button class="st-feat" data-sa="play" data-v="' + esc(feat.id) + '"><span class="st-feat-k">Latest episode</span><b>' + esc(feat.title) + '</b><em>' + feat.hosts.map((x) => HOSTS[x].short).join(', ') + ' · ' + Math.max(1, Math.round(feat.secs / 6) / 10) + ' min</em><i>▶</i></button>' : '';
-    h += '<div class="st-chips" role="tablist">' + [['week', P ? 'Week ' + P : 'This week'], ['race', 'The race'], ['money', 'Franchises'], ['you', 'You']].map(([k, t]) => '<button role="tab" aria-selected="' + (mode === k) + '" class="' + (mode === k ? 'on' : '') + '" data-sa="board" data-v="' + k + '">' + esc(t) + '</button>').join('') + '<button data-sa="tab" data-v="legacy">Legacy ›</button></div>';
-    const nm = (rid) => esc(C.nameOf(rid)), sw = (rid) => '<i class="sw" style="background:' + esc(C.colorOf(rid) || '#93a2b5') + '"></i>';
-    if (mode === 'week') {
-      const wk = P && L.weeks[P];
-      if (!wk || !Object.keys(wk.teams).length) h += '<div class="card"><p class="fine">No fixtures posted for the coming week yet.</p></div>';
-      else {
-        const fx = fixtures(L, P, scoring(L, P - 1)), live = !wk.complete && fx.some((f) => f.live);
-        h += '<div class="card"><h3>Week ' + P + (live ? ' · live' : '') + ' · who\'s favoured</h3><div class="st-games">' + fx.map((f) => {
-          const m = FT.matchup(L, P, f.a);
-          return '<div class="st-game' + (f.a === C.me || f.b === C.me ? ' mine' : '') + '"><div class="t">' + sw(f.a) + '<span>' + nm(f.a) + '</span>' + (live ? '<b>' + r1(f.sa) + '</b>' : '') + '<em>' + Math.round(f.p * 100) + '%</em></div><div class="pbar"><i style="width:' + f.p * 100 + '%;background:' + esc(C.colorOf(f.a) || '#ffd685') + '"></i></div><div class="t">' + sw(f.b) + '<span>' + nm(f.b) + '</span>' + (live ? '<b>' + r1(f.sb) + '</b>' : '') + '<em>' + Math.round((1 - f.p) * 100) + '%</em></div><small>' + (m ? (m.home ? nm(f.a) + ' host' : nm(f.b) + ' host') + (m.night ? ' · night game' : '') + (m.playoff ? ' · playoffs' : '') : '') + '</small></div>';
-        }).join('') + '</div></div>';
-      }
-      if (R && L.weeks[R]) h += '<div class="card"><h3>Week ' + R + ' final</h3><div class="st-games">' + games(L, R).map((g) => '<div class="st-game done' + (g.a === C.me || g.b === C.me ? ' mine' : '') + '"><div class="t win">' + sw(g.a) + '<span>' + nm(g.a) + '</span><b>' + r1(g.pa) + '</b></div><div class="t">' + sw(g.b) + '<span>' + nm(g.b) + '</span><b>' + r1(g.pb) + '</b></div></div>').join('') + '</div></div>';
-    } else if (mode === 'race') {
-      const through = Math.min(R || 0, (L.playoffStart || 15) - 1);
-      if (!through) h += '<div class="card"><p class="fine">The race starts once a week has been played.</p></div>';
-      else {
-        const rc = ui.raceCache && ui.raceCache.k === through ? ui.raceCache.v : (ui.raceCache = { k: through, v: race(L, through, { seed: hashOf(L.leagueId || 'x', through), sims: 5000 }) }).v;
-        const ids = Object.keys(rc.odds).map(Number).sort((a, b) => rc.odds[b].playoff - rc.odds[a].playoff || rc.odds[a].rank - rc.odds[b].rank);
-        h += '<div class="card"><h3>Playoff v basement · ' + (rc.weeksLeft ? rc.weeksLeft + ' week' + (rc.weeksLeft === 1 ? '' : 's') + ' left' : 'regular season over') + '</h3><p class="fine">Top ' + rc.spots + ' make the playoffs. 5,000 simulated finishes.</p><div class="scroll"><table class="st-t"><thead><tr><th>Team</th><th>Rec</th><th>Playoffs</th><th>Top seed</th><th>Last</th></tr></thead><tbody>' +
-          ids.map((id, i) => { const o = rc.odds[id]; return '<tr class="' + (id === C.me ? 'me' : '') + (i === rc.spots - 1 ? ' cut' : '') + '"><td>' + sw(id) + nm(id) + '</td><td>' + o.record + '</td><td><b>' + (o.playoff >= 99.5 ? 'IN' : o.playoff < 0.5 ? 'OUT' : Math.round(o.playoff) + '%') + '</b></td><td>' + Math.round(o.top) + '%</td><td class="' + (o.last >= 25 ? 'bad' : '') + '">' + Math.round(o.last) + '%</td></tr>'; }).join('') + '</tbody></table></div></div>';
-      }
-    } else if (mode === 'money') {
-      const rows = C.board().slice().sort((a, b) => b.value - a.value);
-      h += '<div class="card"><h3>Franchises</h3><div class="scroll"><table class="st-t"><thead><tr><th>Franchise</th><th>Stadium</th><th>Fans</th>' + (rows[0] && rows[0].net != null ? '<th>Profit</th>' : '') + '<th>Value</th></tr></thead><tbody>' +
-        rows.map((x) => '<tr class="' + (x.me ? 'me' : '') + '"><td>' + sw(x.rid) + esc(x.name) + '</td><td>' + esc(FT.STADIUM.name[x.stadium - 1]) + '</td><td>' + x.fans.toLocaleString() + '</td>' + (x.net != null ? '<td class="' + (x.net < 0 ? 'bad' : '') + '">' + cashShort(x.net) + '</td>' : '') + '<td><b>' + cashShort(x.value) + '</b></td></tr>').join('') + '</tbody></table></div></div>';
-    } else {
-      const hist = C.history().filter((x) => String(x.r.season) === String(L.season)), st = R ? FT.standings(L, R)[C.me] : null;
-      const net = hist.reduce((a, x) => a + x.net, 0), best = hist.slice().sort((a, b) => b.net - a.net)[0], homes = hist.filter((x) => x.home);
-      h += '<div class="card"><div class="kicker">' + esc(C.nameOf(C.me)) + '</div><div class="st-stats">' +
-        [['Record', st ? st.w + '-' + st.l + (st.t ? '-' + st.t : '') : '0-0'], ['Rank', st ? ordinal(st.rank) : '-'], ['Season net', cashShort(net)], ['Best week', best ? cashShort(best.net) + ' · Wk ' + best.r.week : '-'], ['Sellouts', homes.filter((x) => x.sellout).length + ' of ' + homes.length], ['Avg crowd', homes.length ? Math.round(homes.reduce((a, x) => a + x.attendance, 0) / homes.length).toLocaleString() : '-']].map(([a, b]) => '<div><span>' + a + '</span><b>' + esc(b) + '</b></div>').join('') + '</div>' +
-        (hist.length ? '<div class="st-spark" aria-label="Weekly net">' + (() => { const mx = Math.max(1, ...hist.map((x) => Math.abs(x.net))); return hist.map((x) => '<i class="' + (x.net < 0 ? 'neg' : '') + '" style="height:' + Math.max(4, Math.abs(x.net) / mx * 100) + '%" title="Week ' + x.r.week + ': ' + cashShort(x.net) + '"></i>').join(''); })() + '</div><p class="fine">Weekly net, Week ' + hist[0].r.week + ' to ' + hist[hist.length - 1].r.week + '.</p>' : '<p class="fine">Play a game day to start your record.</p>') + '</div>';
+  // ---- League sub-tabs: This Week (who's favoured, last week's finals) and The Race (playoff odds) ----
+  const nmOf = (rid) => esc(C.nameOf(rid)), swOf = (rid) => '<i class="sw" style="background:' + esc(C.colorOf(rid) || '#93a2b5') + '"></i>';
+  function viewWeek() {
+    const L = C.league, R = C.recapWeek(), P = C.previewWeek(), nm = nmOf, sw = swOf;
+    let h = '';
+    const wk = P && L.weeks[P];
+    if (!wk || !Object.keys(wk.teams).length) h += '<div class="card"><p class="fine">No fixtures posted for the coming week yet.</p></div>';
+    else {
+      const fx = fixtures(L, P, scoring(L, P - 1)), live = !wk.complete && fx.some((f) => f.live);
+      h += '<div class="card"><h3>Week ' + P + (live ? ' · live' : '') + ' · who\'s favoured</h3><div class="st-games">' + fx.map((f) => {
+        const m = FT.matchup(L, P, f.a);
+        return '<div class="st-game' + (f.a === C.me || f.b === C.me ? ' mine' : '') + '"><div class="t">' + sw(f.a) + '<span>' + nm(f.a) + '</span>' + (live ? '<b>' + r1(f.sa) + '</b>' : '') + '<em>' + Math.round(f.p * 100) + '%</em></div><div class="pbar"><i style="width:' + f.p * 100 + '%;background:' + esc(C.colorOf(f.a) || '#ffd685') + '"></i></div><div class="t">' + sw(f.b) + '<span>' + nm(f.b) + '</span>' + (live ? '<b>' + r1(f.sb) + '</b>' : '') + '<em>' + Math.round((1 - f.p) * 100) + '%</em></div><small>' + (m ? (m.home ? nm(f.a) + ' host' : nm(f.b) + ' host') + (m.night ? ' · night game' : '') + (m.playoff ? ' · playoffs' : '') : '') + '</small></div>';
+      }).join('') + '</div></div>';
     }
+    if (R && L.weeks[R]) h += '<div class="card"><h3>Week ' + R + ' final</h3><div class="st-games">' + games(L, R).map((g) => '<div class="st-game done' + (g.a === C.me || g.b === C.me ? ' mine' : '') + '"><div class="t win">' + sw(g.a) + '<span>' + nm(g.a) + '</span><b>' + r1(g.pa) + '</b></div><div class="t">' + sw(g.b) + '<span>' + nm(g.b) + '</span><b>' + r1(g.pb) + '</b></div></div>').join('') + '</div></div>';
+    return h;
+  }
+  function viewRace() {
+    const L = C.league, R = C.recapWeek(), nm = nmOf, sw = swOf;
+    let h = '';
+    const through = Math.min(R || 0, (L.playoffStart || 15) - 1);
+    if (!through) h += '<div class="card"><p class="fine">The race starts once a week has been played.</p></div>';
+    else {
+      const rc = ui.raceCache && ui.raceCache.k === through ? ui.raceCache.v : (ui.raceCache = { k: through, v: race(L, through, { seed: hashOf(L.leagueId || 'x', through), sims: 5000 }) }).v;
+      const ids = Object.keys(rc.odds).map(Number).sort((a, b) => rc.odds[b].playoff - rc.odds[a].playoff || rc.odds[a].rank - rc.odds[b].rank);
+      h += '<div class="card"><h3>Playoff v basement · ' + (rc.weeksLeft ? rc.weeksLeft + ' week' + (rc.weeksLeft === 1 ? '' : 's') + ' left' : 'regular season over') + '</h3><p class="fine">Top ' + rc.spots + ' make the playoffs. 5,000 simulated finishes.</p><div class="scroll"><table class="st-t"><thead><tr><th>Team</th><th>Rec</th><th>Playoff</th><th>No. 1</th><th>Last</th></tr></thead><tbody>' +
+        ids.map((id, i) => { const o = rc.odds[id]; return '<tr class="' + (id === C.me ? 'me' : '') + (i === rc.spots - 1 ? ' cut' : '') + '"><td>' + sw(id) + nm(id) + '</td><td>' + o.record + '</td><td><b>' + (o.playoff >= 99.5 ? 'IN' : o.playoff < 0.5 ? 'OUT' : Math.round(o.playoff) + '%') + '</b></td><td>' + Math.round(o.top) + '%</td><td class="' + (o.last >= 25 ? 'bad' : '') + '">' + Math.round(o.last) + '%</td></tr>'; }).join('') + '</tbody></table></div></div>';
+    }
+    return h;
+  }
+  function howCard() {
+    const L = C.league;
+    let h = '';
     h += '<details class="card st-how"><summary><b>How the numbers work</b></summary>' +
       '<p><b>Where the data comes from.</b> Scores, matchups and trades come from ' + (L.source === 'sleeper' ? 'Sleeper' : 'the demo league') + '. Money, fans and franchise values come from Franchise Tycoon itself.</p>' +
       '<p><b>Who\'s favoured.</b> Each team\'s scoring average and spread so far (pulled toward the league average early on). The chance is how often one side\'s score beats the other\'s.</p>' +
@@ -935,14 +930,22 @@
   }
 
   // ---- frame: sub-tabs inside the app's Ledger / Hot Mic tab ----
-  const TABS = [['home', 'Ledger'], ['episodes', 'Hot Mic'], ['create', 'Create'], ['board', 'Analysis'], ['legacy', 'Legacy']];
+  // two sets of sub-tabs share this module: the League tab and the Ledger / Hot Mic tab
+  const GROUPS = {
+    league: { label: 'League', tabs: [['week', 'This Week'], ['race', 'The Race'], ['legacy', 'Legacy']] },
+    ledger: { label: 'Ledger and Hot Mic', tabs: [['home', 'Ledger'], ['episodes', 'Hot Mic'], ['create', 'Create']] },
+  };
+  const groupOf = (t) => (GROUPS.league.tabs.some(([k]) => k === t) ? 'league' : 'ledger');
   function render() {
     if (!el) return;
-    if (ui.tab === 'create' && C.shared && !C.producer) ui.tab = 'episodes';
-    const body = ui.tab === 'home' ? C.home() : ui.tab === 'create' ? viewCreate() : ui.tab === 'episodes' ? viewEpisodes() : ui.tab === 'legacy' ? viewLegacy() : viewBoard();
+    if (ui.tab === 'create' && C.shared && !C.producer) ui.tab = ui.last.ledger = 'episodes';
+    const t = ui.tab, top = ui.group === 'league' && C.top ? C.top() : '';
+    const body = t === 'home' ? C.home() : t === 'create' ? viewCreate() : t === 'episodes' ? viewEpisodes() : t === 'legacy' ? viewLegacy()
+      : t === 'race' ? viewRace() + (C.franchises ? C.franchises() : '') + howCard() : (C.weekTop ? C.weekTop() : '') + viewWeek() + (C.weekBottom ? C.weekBottom() : '');
     const moved = ui.shown !== ui.tab + ':' + (ui.open || '');
     ui.shown = ui.tab + ':' + (ui.open || '');
-    el.innerHTML = '<div class="st-inline"><nav class="st-tabs" role="tablist" aria-label="Ledger and Hot Mic">' + TABS.filter(([k2]) => k2 !== 'create' || !C.shared || C.producer).map(([k2, t]) => '<button role="tab" aria-selected="' + (ui.tab === k2) + '" class="' + (ui.tab === k2 ? 'on' : '') + '" data-sa="tab" data-v="' + k2 + '">' + t + '</button>').join('') + '</nav>' + body + '</div>';
+    const G = GROUPS[ui.group], tabs = G.tabs.filter(([k2]) => k2 !== 'create' || !C.shared || C.producer); // in a league only the commissioner makes episodes
+    el.innerHTML = '<div class="st-inline g-' + ui.group + '"><nav class="st-tabs" role="tablist" aria-label="' + G.label + '">' + tabs.map(([k2, t]) => '<button role="tab" aria-selected="' + (ui.tab === k2) + '" class="' + (ui.tab === k2 ? 'on' : '') + '" data-sa="tab" data-v="' + k2 + '">' + t + '</button>').join('') + '</nav>' + top + body + '</div>';
     const sc = el.closest('.panel');
     if (sc && moved && !ui.keepScroll) sc.scrollTop = 0;
     ui.keepScroll = false;
@@ -957,9 +960,8 @@
     try { navigator.clipboard.writeText(text).then(done, () => toast('Copy did not work here. Select the text and copy it by hand.')); } catch (e) { toast('Copy did not work here.'); }
   }
   const ACT = {
-    tab(v) { stop(); readDraft(); ui.tab = v; ui.open = null; render(); },
-    board(v) { ui.board = v; ui.keepScroll = true; render(); },
-    play(v) { ui.tab = 'episodes'; ui.open = v; ui.prodMsg = ''; const ep = episodes().find((e) => e.id === v); render(); if (ep) play(ep, 0); },
+    tab(v) { stop(); readDraft(); ui.tab = v; ui.last[groupOf(v)] = v; ui.open = null; render(); },
+    play(v) { ui.tab = ui.last.ledger = 'episodes'; ui.open = v; ui.prodMsg = ''; const ep = episodes().find((e) => e.id === v); render(); if (ep) play(ep, 0); },
     back() { stop(); ui.open = null; render(); },
     host(v) { readDraft(); const d = ui.draft.hosts, i = d.indexOf(v); if (i >= 0) { if (d.length > 1) d.splice(i, 1); } else if (d.length < 3) d.push(v); ui.keepScroll = true; render(); },
     kind(v) { readDraft(); const d = ui.draft.kinds, i = d.indexOf(v); if (i >= 0) { if (d.length > 1) d.splice(i, 1); } else d.push(v); ui.keepScroll = true; render(); },
@@ -1009,7 +1011,7 @@
       const t = el.querySelector('#st-title'), ep = Object.assign({}, ui.ep, { title: (t && t.value.trim()) || ui.ep.title });
       b.disabled = true;
       const vc = el.querySelector('#st-voice');
-      Promise.resolve(C.publish(ep, !!(vc && vc.checked))).then(() => { ui.msg = ''; ui.ep = null; ui.step = 1; ui.tab = 'episodes'; ui.open = null; render(); }, (e) => { b.disabled = false; toast((e && e.message) || 'Publishing failed.'); });
+      Promise.resolve(C.publish(ep, !!(vc && vc.checked))).then(() => { ui.msg = ''; ui.ep = null; ui.step = 1; ui.tab = ui.last.ledger = 'episodes'; ui.open = null; render(); }, (e) => { b.disabled = false; toast((e && e.message) || 'Publishing failed.'); });
     },
     elSave() { elRead(); ui.elMsg = Eleven.load().key ? 'Saved. Press play to hear the hosts.' : 'No key saved.'; elPaint(); },
     elLoad(v, b) {
@@ -1090,13 +1092,16 @@
     if (!hasDOM || !ctx.mount) return;
     const same = C && C.league && ctx.league && C.league.leagueId === ctx.league.leagueId;
     C = ctx;
-    if (!ui || !same) ui = { tab: 'home', board: 'week', step: 1, draft: { hosts: ['rex', 'penny'], kinds: ['recap', 'preview'], length: '1m', style: 'spicy', notes: '', picked: [] } };
+    if (!ui || !same) ui = { tab: 'home', group: 'ledger', last: { ledger: 'home', league: 'week' }, step: 1, draft: { hosts: ['rex', 'penny'], kinds: ['recap', 'preview'], length: '1m', style: 'spicy', notes: '', picked: [] } };
     if (!same) ui.legacy = null;
     const data = C.recapWeeks().join(',') + ':' + C.news().length;
     if (ui.data !== data) { ui.data = data; ui.angles = null; ui.raceCache = null; }
-    const go = ctx.tab && ctx.tab !== ui.tab;
-    if (go) { readDraftSafe(); if (ctx.tab !== 'episodes') stop(); ui.tab = ctx.tab; ui.open = null; }
-    if (el === ctx.mount) { if (go || ui.tab === 'home') render(); return; }
+    const g = GROUPS[ctx.group] ? ctx.group : 'ledger', want = ctx.tab && groupOf(ctx.tab) === g ? ctx.tab : g !== ui.group ? ui.last[g] : ui.tab;
+    const go = want !== ui.tab;
+    if (go) { readDraftSafe(); if (want !== 'episodes') stop(); ui.tab = ui.last[g] = want; ui.open = null; }
+    ui.group = g;
+    // the same element: redraw on a tab switch and on the live views, but leave a script, a playing episode or Legacy alone
+    if (el === ctx.mount) { if (go || ['home', 'week', 'race'].indexOf(ui.tab) >= 0) render(); return; }
     el = ctx.mount;
     el.addEventListener('click', onClick); el.addEventListener('change', onChange);
     if (!mount.voices && Voice.ok()) { mount.voices = true; try { window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = () => { if (el && !(player && player.on)) paint(); }; } catch (e) { /* voices are optional */ } }
@@ -1104,7 +1109,7 @@
   }
   function readDraftSafe() { if (el && el.isConnected) readDraft(); }
 
-  FT.Studio = { HOSTS, STYLES, LENGTHS, KINDS, mount, tab: () => (ui ? ui.tab : 'home'), stop,
+  FT.Studio = { HOSTS, STYLES, LENGTHS, KINDS, mount, tab: () => (ui ? ui.tab : 'home'), group: () => (ui ? ui.group : 'ledger'), stop,
     scoring, winProb, fixtures, race, games, angles, writeEpisode, parseScript, scriptText, promptFor, legacy, slideHTML };
   if (typeof module !== 'undefined' && module.exports) module.exports = FT;
 })(typeof window !== 'undefined' ? window : globalThis);

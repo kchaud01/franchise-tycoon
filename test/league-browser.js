@@ -67,7 +67,7 @@ const out = process.argv[2];
   assert((await page.textContent('#panel')).includes('7.5'));
   // the second owner visits the commissioner's city and sees the building there
   await p2.reload(); await p2.waitForSelector('#modal:not([hidden])'); await p2.click('[data-act="close"]');
-  await p2.click('#tab-league');
+  await p2.click('#tab-league'); await p2.click('[data-sa="tab"][data-v="race"]');
   await p2.click('.linkbtn:has-text("Harbor City Herons")');
   assert((await p2.textContent('#visit')).includes('Harbor City Herons'));
   assert.strictEqual(await p2.evaluate(() => window.FTApp.renderer.state.grid['0-1'].type), 'concessions');

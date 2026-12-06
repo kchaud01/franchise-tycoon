@@ -44,7 +44,10 @@ const assert = require('assert');
   await page.click('#tab-ledger');
   assert.strictEqual(await page.locator('.histrow').count(), 9);
   // solo play: visit a rival's city from the League tab
-  await page.click('#tab-league'); await page.click('.linkbtn >> nth=0');
+  await page.click('#tab-league');
+  assert(await page.locator('.st-games').count(), 'League opens on This Week with the matchup odds');
+  await page.click('[data-sa="tab"][data-v="race"]'); await page.waitForSelector('.st-t');
+  await page.click('.linkbtn >> nth=0');
   assert(await page.locator('#visit:not([hidden])').count(), 'visiting banner shows');
   assert((await page.textContent('#panel')).includes('Play their mini-games'));
   if (await page.locator('[data-act="guestmini"]').count()) {
@@ -58,7 +61,8 @@ const assert = require('assert');
   // Ledger / Hot Mic: weekly episodes, a written and published episode, analysis, legacy, and the Broadcast Center as its door
   await page.click('#tab-ledger');
   assert.strictEqual(await page.locator('.histrow').count(), 9, 'the Ledger sub-tab opens first');
-  await page.click('[data-sa="tab"][data-v="board"]'); await page.waitForSelector('.st-feat');
+  assert(await page.locator('.st-spark').count(), 'your weekly net chart is on the Ledger');
+  assert.strictEqual(await page.locator('[data-sa="tab"]').count(), 3, 'Ledger / Hot Mic has three sub-tabs');
   await page.click('[data-sa="tab"][data-v="episodes"]');
   assert.strictEqual(await page.locator('.st-eprow').count(), 9, 'one weekly episode per game day');
   await page.click('[data-sa="tab"][data-v="create"]'); await page.click('[data-sa="write"]');
@@ -69,7 +73,9 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.st-eprow').count(), 10, 'the published episode joins the list');
   await page.click('.st-eprow >> nth=0'); // tapping an episode plays it
   await page.waitForFunction(() => /Agreed/.test(document.querySelector('.st-cap').textContent), null, { timeout: 8000 });
-  await page.click('[data-sa="tab"][data-v="legacy"]'); await page.waitForSelector('.st-year');
+  await page.click('#tab-league'); await page.click('[data-sa="tab"][data-v="legacy"]'); await page.waitForSelector('.st-year');
+  await page.click('#tab-ledger');
+  assert(await page.locator('[data-sa="tab"][data-v="episodes"].on').count(), 'the Ledger tab remembers its sub-tab');
   await page.click('[data-sa="tab"][data-v="home"]');
   assert.strictEqual(await page.locator('.histrow').count(), 9, 'back to the Ledger');
   await page.evaluate(() => { window.FTApp.state.cash += 1e6; });
