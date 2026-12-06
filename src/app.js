@@ -487,18 +487,23 @@
       cv.addEventListener('pointermove', (e) => {
         if (drag) {
           const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-          if (moved || Math.abs(dx) + Math.abs(dy) > 5) { moved = true; renderer.panBy(dx, dy); drag = { x: e.clientX, y: e.clientY }; cv.style.cursor = 'grabbing'; return; }
+          if (moved || Math.abs(dx) + Math.abs(dy) > 5) { moved = true; hideHub(true); renderer.panBy(dx, dy); drag = { x: e.clientX, y: e.clientY }; cv.style.cursor = 'grabbing'; return; }
         }
         renderer.hover = pick(e); if (visiting != null && !(renderer.state.grid && renderer.state.grid[renderer.hover])) renderer.hover = null; cv.style.cursor = renderer.hover ? 'pointer' : 'grab';
+        const hk = renderer.hover;
+        if (e.pointerType === 'mouse' && visiting == null && !renderer.trip && hk && S.grid[hk] && S.grid[hk].type === 'transit') showHub(hk); else hideHub();
       });
       const endDrag = () => { drag = null; };
       cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
-      cv.addEventListener('pointerleave', () => { renderer.hover = null; });
+      cv.addEventListener('pointerleave', () => { renderer.hover = null; hideHub(); });
+      const hp = $('#hubpop');
+      hp.addEventListener('pointerenter', () => clearTimeout(hideHub.timer));
+      hp.addEventListener('pointerleave', () => hideHub());
       cv.addEventListener('click', (e) => { if (moved) { moved = false; return; } if (renderer.trip) return; if (visiting != null) { const vr = boardRows().find((x) => x.rid === visiting), vd = vr && districtOf(vr), vk = pick(e); if (vd && vk && vd.grid[vk]) playMini(vd.grid[vk].type, { color: vd.color, name: vr.name }); return; } const k = pick(e); selected = k; setup.confirm = null; if (k && S.grid[k] && S.grid[k].type === 'media') { tab = 'ledger'; studioGo = 'episodes'; } else if (k) tab = 'build'; render(); });
       cv.addEventListener('wheel', (e) => {
         if (document.documentElement.scrollHeight > window.innerHeight + 2) return; // stacked phone layout: let the page scroll
         e.preventDefault(); const b = cv.getBoundingClientRect();
-        renderer.zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - b.left, e.clientY - b.top); syncTouch();
+        hideHub(true); renderer.zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - b.left, e.clientY - b.top); syncTouch();
       }, { passive: false });
       window.addEventListener('resize', () => renderer.resize());
       if (window.ResizeObserver) new ResizeObserver(() => renderer.resize()).observe(cv);
@@ -716,7 +721,7 @@
     const ready = (x) => (LG ? x.rail : S.rivals[x.rid] && FT.railReady(S.rivals[x.rid]));
     const offers = LG ? LG.view.railOffers : [];
     let h = '<div class="card"><h3>Rail links</h3><p class="fine">Link your city to another by high-speed rail. Each side pays ' + money(FT.RAIL_COST) + '. Every week you earn tourism from the other city\'s fans, and when you play each other twice as many fans travel. Needs a level ' + FT.RAIL_LEVEL + ' Transit Hub on both sides; up to ' + FT.RAIL_MAX + ' links.</p>';
-    if (mine.length) h += '<p><b>Linked to:</b> ' + mine.map((r) => esc(FT.teamName(L, r))).join(', ') + '</p>';
+    if (mine.length) h += '<p><b>Linked to</b></p><div class="hub-links">' + mine.map((r) => '<button data-act="visit" data-v="' + r + '"><span aria-hidden="true">🚆</span><b>' + esc(FT.teamName(L, r)) + '</b><em>Ride ›</em></button>').join('') + '</div>';
     offers.filter((o) => o.to === S.rid).forEach((o) => { h += '<div class="offer"><p><b>' + esc(FT.teamName(L, o.from)) + '</b> wants a rail link.</p><div class="row"><button class="btn primary small" data-act="railreply" data-v="' + o.from + '" data-accept="1">Build it</button><button class="btn ghost small" data-act="railreply" data-v="' + o.from + '" data-accept="0">Decline</button></div></div>'; });
     offers.filter((o) => o.from === S.rid).forEach((o) => { h += '<div class="offer"><p>Waiting on ' + esc(FT.teamName(L, o.to)) + '.</p><button class="btn ghost small" data-act="railcancel" data-v="' + o.to + '">Withdraw</button></div>'; });
     if (!FT.railReady(S)) h += '<p class="fine">' + (mine.length >= FT.RAIL_MAX ? 'You have used every rail slot.' : 'Build or upgrade a Transit Hub to level ' + FT.RAIL_LEVEL + ' to start.') + '</p>';
@@ -858,7 +863,35 @@
 
   /** Change the city on screen with a journey: zoom out, cross the map, zoom in on the other city.
       dest = a roster id to visit, or null for home. Rail-linked cities travel by train, the rest by air. */
+  // Hovering your Transit Hub pops up its rail links, each a ride to that city (touch players get the same buttons in the hub's panel).
+  function showHub(k) {
+    const el = $('#hubpop'), b = S.grid[k];
+    clearTimeout(hideHub.timer);
+    if (!b) return;
+    const links = S.links || [];
+    if (el.dataset.k !== k || el.hidden) {
+      el.dataset.k = k;
+      el.innerHTML = '<div class="kicker">Transit Hub · Level ' + b.level + '</div>' + (links.length
+        ? '<b class="hub-h">Ride the rail</b><div class="hub-links">' + links.map((r) => '<button data-act="visit" data-v="' + r + '"><span aria-hidden="true">🚆</span><b>' + esc(FT.teamName(L, r)) + '</b><em>Go ›</em></button>').join('') + '</div>'
+        : '<p class="fine">No rail links yet. ' + (FT.railReady(S) ? 'Link a city on the Build tab.' : 'Upgrade to level ' + FT.RAIL_LEVEL + ' to start building them.') + '</p>');
+    }
+    // sit just above the hub, kept inside the map
+    const R = renderer, [r, c] = k.split('-').map(Number), bd = $('.board').getBoundingClientRect();
+    const x = R.ox + (c - r) * 60 * R.scale, y = R.oy + (c + r + 1) * 30 * R.scale - 46 * R.scale;
+    el.hidden = false;
+    const w = el.offsetWidth, h = el.offsetHeight;
+    el.style.left = Math.max(8, Math.min(bd.width - w - 8, x - w / 2)) + 'px';
+    el.style.top = Math.max(8, y - h - 6) + 'px';
+  }
+  function hideHub(now) {
+    const el = $('#hubpop');
+    clearTimeout(hideHub.timer);
+    if (el.hidden) return;
+    const go = () => { el.hidden = true; el.dataset.k = ''; };
+    if (now === true) go(); else hideHub.timer = setTimeout(go, 280); // time to move the mouse onto the card
+  }
   function travelTo(dest) {
+    hideHub(true);
     if (dest === visiting) return;
     const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const nameOf = (rid) => (rid == null || rid === S.rid ? S.name : FT.teamName(L, rid));
