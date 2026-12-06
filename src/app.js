@@ -274,7 +274,7 @@
         '<dl class="facts"><div><dt>Now</dt><dd>' + d.unit(d.v[b.level - 1]) + '</dd></div>' + (max ? '' : '<div><dt>Level ' + (b.level + 1) + '</dt><dd>' + d.unit(d.v[b.level]) + '</dd></div>') +
         '<div><dt>Placement</dt><dd class="' + (syn > 1 ? 'good' : '') + '">' + (syn > 1 ? '+' + Math.round((syn - 1) * 100) + '% bonus active' : d.synergy) + '</dd></div></dl>' +
         (max ? '<p class="pill">Fully upgraded</p>' : '<button class="btn primary wide" data-act="upgrade"' + (S.cash < cost ? ' disabled' : '') + '>Upgrade for ' + money(cost) + '</button>') +
-        '<button class="btn ghost wide" data-act="demolish">' + (setup.confirm === selected ? 'Tap again to demolish' : 'Demolish, refund ' + money(FT.refund(b))) + '</button></div>' + (b.type === 'media' ? commsCard(true) : '') + miniCard(b.type);
+        '<button class="btn ghost wide" data-act="demolish">' + (setup.confirm === selected ? 'Tap again to demolish' : 'Demolish, refund ' + money(FT.refund(b))) + '</button></div>' + (b.type === 'media' ? commsCard() : '') + miniCard(b.type);
     }
     return '<div class="card"><div class="kicker">' + pos + '</div><h2>Empty lot</h2><div class="options">' + FT.TYPES.map((t) => {
       const d = FT.BUILDINGS[t], syn = FT.synergy(S, selected, t), off = S.cash < d.cost[0];
@@ -325,7 +325,7 @@
   }
   function viewLeague() {
     const rows = LG ? LG.view.board : FT.leaderboard(S, L);
-    return visitGames() + commsCard(false) + newsCard() + railCard() + '<div class="card"><h3>Franchise values</h3><p class="fine">' + (LG ? 'Every owner in the league runs their own franchise on the league server. These are their real districts.' : 'Every manager in your league runs a franchise off their own fantasy results. Rival owners build automatically.') + '</p>' +
+    return visitGames() + newsCard() + railCard() + '<div class="card"><h3>Franchise values</h3><p class="fine">' + (LG ? 'Every owner in the league runs their own franchise on the league server. These are their real districts.' : 'Every manager in your league runs a franchise off their own fantasy results. Rival owners build automatically.') + '</p>' +
       '<div class="scroll"><table><thead><tr><th>#</th><th>Franchise</th><th>Record</th><th>Fans</th><th>Value</th></tr></thead><tbody>' +
       rows.map((x, i) => '<tr class="' + (x.me ? 'me' : '') + '"><td>' + (i + 1) + '</td><td>' + (x.me ? esc(x.name) : '<button class="linkbtn" data-act="visit" data-v="' + x.rid + '">' + esc(x.name) + '</button>') + '</td><td>' + x.record + '</td><td>' + num(x.fans) + '</td><td>' + money(x.value) + '</td></tr>').join('') +
       '</tbody></table></div><p class="fine">Tap a franchise to visit its city.</p></div>';
@@ -386,7 +386,10 @@
     if ((tab === 'bonus' && !LG) || (tab === 'admin' && !(LG && LG.view.admin))) tab = 'game';
     $('#tab-bonus').hidden = !LG; $('#tab-bonus').textContent = LG && !bonusMode() ? 'Standings' : 'Bonus'; $('#tab-admin').hidden = !(LG && LG.view.admin);
     $('#btn-switch').hidden = $('#btn-reset').hidden = !!LG; $('#btn-leave').hidden = !LG;
-    $('#panel').innerHTML = tab === 'game' ? viewGame() : tab === 'build' ? viewBuild() : tab === 'league' ? viewLeague() : tab === 'bonus' ? viewBonus() : tab === 'admin' ? viewAdmin() : tab === 'style' ? viewStyle() : viewLedger();
+    // the Ledger / Hot Mic tab belongs to the studio once it is up: redrawing it would wipe a script being edited
+    const keepStudio = tab === 'ledger' && $('#studio-mount') && FT.Studio.tab() !== 'home';
+    if (!keepStudio) $('#panel').innerHTML = tab === 'game' ? viewGame() : tab === 'build' ? viewBuild() : tab === 'league' ? viewLeague() : tab === 'bonus' ? viewBonus() : tab === 'admin' ? viewAdmin() : tab === 'style' ? viewStyle() : '<div id="studio-mount" class="studio-mount"></div>';
+    if (tab === 'ledger') mountStudio();
     const away = visitBanner();
     renderer.state = away || S; renderer.selected = away ? null : selected;
     // the town shows the kickoff time of the game on screen: the report's game while it is open, otherwise the next one
@@ -425,7 +428,7 @@
       const endDrag = () => { drag = null; };
       cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
       cv.addEventListener('pointerleave', () => { renderer.hover = null; });
-      cv.addEventListener('click', (e) => { if (moved) { moved = false; return; } if (renderer.trip) return; if (visiting != null) { const vr = boardRows().find((x) => x.rid === visiting), vd = vr && districtOf(vr), vk = pick(e); if (vd && vk && vd.grid[vk]) playMini(vd.grid[vk].type, { color: vd.color, name: vr.name }); return; } const k = pick(e); selected = k; setup.confirm = null; if (k) tab = 'build'; render(); if (k && S.grid[k] && S.grid[k].type === 'media') openStudio(); });
+      cv.addEventListener('click', (e) => { if (moved) { moved = false; return; } if (renderer.trip) return; if (visiting != null) { const vr = boardRows().find((x) => x.rid === visiting), vd = vr && districtOf(vr), vk = pick(e); if (vd && vk && vd.grid[vk]) playMini(vd.grid[vk].type, { color: vd.color, name: vr.name }); return; } const k = pick(e); selected = k; setup.confirm = null; if (k && S.grid[k] && S.grid[k].type === 'media') { tab = 'ledger'; studioGo = 'episodes'; } else if (k) tab = 'build'; render(); });
       cv.addEventListener('wheel', (e) => {
         if (document.documentElement.scrollHeight > window.innerHeight + 2) return; // stacked phone layout: let the page scroll
         e.preventDefault(); const b = cv.getBoundingClientRect();
@@ -527,13 +530,12 @@
     else body = '<p class="fine">Wagers are closed for this week.</p>';
     return '<div class="card"><h3>Matchup wager</h3>' + body + '</div>';
   }
-  // ---- The Comms Center (src/studio.js) ------------------------------------------------------
-  // The Broadcast Center is its door on the map. Everything it shows is read from the game through this context.
+  // ---- Hot Mic (src/studio.js) ----------------------------------------------------------------
+  // Lives in the Ledger / Hot Mic tab; the Broadcast Center is its door on the map. Everything it shows is read
+  // from the game through this context.
   const EP_KEY = () => 'franchise-tycoon-episodes-' + L.leagueId, HIST_KEY = (id) => 'franchise-tycoon-legacy-v1-' + id;
-  function commsCard(inBuilding) {
-    const has = Object.values(S.grid).some((b) => b.type === 'media');
-    return '<button class="card teaser comms" data-act="studio"><span class="mast-sm">🎙 Comms Center</span><span class="ed">Hot Mic podcast · analysis · legacy</span><b>' +
-      (inBuilding ? 'Step into the studio' : has ? 'Tune in from your Broadcast Center' : 'League analysis, weekly episodes and the history books') + '</b><em>Open the Comms Center →</em></button>';
+  function commsCard() {
+    return '<button class="card teaser comms" data-act="studio"><span class="mast-sm">🎙 Hot Mic</span><span class="ed">Podcast · analysis · legacy</span><b>Step into the studio</b><em>Open Ledger / Hot Mic →</em></button>';
   }
   function colorOf(rid) {
     if (rid === S.rid) return S.color;
@@ -559,10 +561,13 @@
     try { localStorage.setItem(HIST_KEY(L.leagueId), JSON.stringify({ at: Date.now(), seasons })); } catch (e) { /* too big to keep: read it again next time */ }
     return seasons;
   }
-  function openStudio(startTab) {
+  let studioGo = null; // the Hot Mic sub-tab to show next time the Ledger / Hot Mic tab is drawn
+  function mountStudio() {
     const nameOf = (rid) => (rid === S.rid ? S.name : FT.teamName(L, rid));
-    FT.Studio.open({
-      league: L, me: S.rid, nameOf, colorOf, tab: startTab || null, shared: !!LG,
+    const go = studioGo; studioGo = null;
+    FT.Studio.mount({
+      mount: $('#studio-mount'), home: viewLedger, tab: go,
+      league: L, me: S.rid, nameOf, colorOf, shared: !!LG,
       board: () => boardRows().map((x) => Object.assign({}, x, x.me ? { name: S.name } : {})),
       news: () => heraldItems(),
       history: () => S.history || [],
@@ -582,7 +587,6 @@
         try { localStorage.setItem(EP_KEY(), JSON.stringify(localEpisodes().filter((e) => e.id !== id))); } catch (e) { /* nothing kept */ }
       },
       loadHistory,
-      onClose: () => render(),
     });
   }
 
@@ -833,7 +837,7 @@
     skip() { FT.setDemoWeek(L, L.demoThrough + 1); save(); render(); },
     newseason() { const seed = (L.seed || 2026) + 1; const nl = FT.demoLeague(seed, 3); nl.season = String(+L.season + 1); L = nl; S.wins = S.losses = 0; S.streak = 0; save(); render(); },
     mini(v) { playMini(v); },
-    studio(v) { $('#menu').hidden = true; openStudio(v || null); },
+    studio(v) { $('#menu').hidden = true; visiting = null; tab = 'ledger'; studioGo = v || 'episodes'; render(); },
     herald(v) { $('#modal').hidden = true; openHerald(v); },
     heraldclose() { const el = $('#herald'); if (el) el.remove(); },
     wager() {
