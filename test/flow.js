@@ -46,6 +46,7 @@ const assert = require('assert');
   // solo play: visit a rival's city from the League tab
   await page.click('#tab-league');
   assert(await page.locator('.st-games').count(), 'League opens on This Week with the matchup odds');
+  assert(!(await page.textContent('#panel')).includes('Rail links'), 'rail links are not on the League tab');
   await page.click('[data-sa="tab"][data-v="race"]'); await page.waitForSelector('.st-t');
   await page.click('.linkbtn >> nth=0');
   assert(await page.locator('#visit:not([hidden])').count(), 'visiting banner shows');
@@ -80,6 +81,8 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('.histrow').count(), 9, 'back to the Ledger');
   await page.evaluate(() => { window.FTApp.state.cash += 1e6; });
   await page.click('#tab-build'); await lot(1, 0); await page.click('[data-act="build"][data-v="media"]');
+  await lot(0, 3); await page.click('[data-act="build"][data-v="transit"]');
+  assert((await page.textContent('#panel')).includes('Rail links'), 'the Transit Hub panel offers rail links');
   await page.click('#tab-game'); await lot(1, 0);
   await page.waitForSelector('[data-sa="tab"][data-v="episodes"].on', { timeout: 3000 });
   assert(await page.locator('#tab-ledger.on').count(), 'the Broadcast Center opens Ledger / Hot Mic');

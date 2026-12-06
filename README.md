@@ -10,7 +10,7 @@ Open `dist/franchise-tycoon.html` in a browser. Enter a Sleeper username or play
 
 The **League** tab is about everyone. Its sub-tabs:
 
-- **This Week**: the Daily Herald, who's favoured in every matchup (live scores while games are on), last week's finals, and rail links.
+- **This Week**: the Daily Herald, who's favoured in every matchup (live scores while games are on), and last week's finals.
 - **The Race**: playoff, top-seed and last-place odds from 5,000 simulated finishes, and franchise values. Tap a franchise to visit its city.
 - **Legacy**: champions and top four year by year, trophy case, records book, all-time standings and hall of shame, from your league's past seasons on Sleeper.
 

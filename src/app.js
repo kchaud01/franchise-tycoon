@@ -260,6 +260,7 @@
   function viewBuildInner() {
     if (!selected) {
       return '<div class="card"><h3>Your city\'s look</h3><p class="fine">Team colours and a mountain, river, beach or metro setting.</p><button class="btn ghost wide" data-act="customize">Customize city</button></div><div class="card"><h3>Pick a lot on the map</h3><p>Empty lots have dashed outlines. Tap one to build, tap a building to upgrade it, or tap the stadium to expand it.</p></div>' +
+        railCard() +
         '<div class="card"><h3>What each building does</h3><ul class="catalog">' + FT.TYPES.map((t) => { const b = FT.BUILDINGS[t]; return '<li><b>' + b.name + '</b> <em>' + money(b.cost[0]) + '</em><span>' + b.link + '</span></li>'; }).join('') + '</ul></div>';
     }
     if (selected === 'stadium') {
@@ -274,7 +275,7 @@
         '<dl class="facts"><div><dt>Now</dt><dd>' + d.unit(d.v[b.level - 1]) + '</dd></div>' + (max ? '' : '<div><dt>Level ' + (b.level + 1) + '</dt><dd>' + d.unit(d.v[b.level]) + '</dd></div>') +
         '<div><dt>Placement</dt><dd class="' + (syn > 1 ? 'good' : '') + '">' + (syn > 1 ? '+' + Math.round((syn - 1) * 100) + '% bonus active' : d.synergy) + '</dd></div></dl>' +
         (max ? '<p class="pill">Fully upgraded</p>' : '<button class="btn primary wide" data-act="upgrade"' + (S.cash < cost ? ' disabled' : '') + '>Upgrade for ' + money(cost) + '</button>') +
-        '<button class="btn ghost wide" data-act="demolish">' + (setup.confirm === selected ? 'Tap again to demolish' : 'Demolish, refund ' + money(FT.refund(b))) + '</button></div>' + (b.type === 'media' ? commsCard() : '') + miniCard(b.type);
+        '<button class="btn ghost wide" data-act="demolish">' + (setup.confirm === selected ? 'Tap again to demolish' : 'Demolish, refund ' + money(FT.refund(b))) + '</button></div>' + (b.type === 'media' ? commsCard() : '') + (b.type === 'transit' ? railCard() : '') + miniCard(b.type);
     }
     return '<div class="card"><div class="kicker">' + pos + '</div><h2>Empty lot</h2><div class="options">' + FT.TYPES.map((t) => {
       const d = FT.BUILDINGS[t], syn = FT.synergy(S, selected, t), off = S.cash < d.cost[0];
@@ -632,7 +633,7 @@
     const go = studioGo; studioGo = null;
     FT.Studio.mount({
       mount: $('#studio-mount'), group, tab: go, home: viewLedger,
-      top: visitGames, weekTop: newsCard, weekBottom: railCard, franchises: franchiseCard,
+      top: visitGames, weekTop: newsCard, franchises: franchiseCard,
       league: L, me: S.rid, nameOf, colorOf, shared: !!LG,
       board: () => boardRows().map((x) => Object.assign({}, x, x.me ? { name: S.name } : {})),
       news: () => heraldItems(),
@@ -724,7 +725,7 @@
       const cands = rows.filter((x) => mine.indexOf(x.rid) < 0 && !pending(x.rid));
       h += cands.length ? '<div class="minis">' + cands.map((x) => '<button data-act="rail" data-v="' + x.rid + '"' + (ready(x) ? '' : ' disabled') + '><b>' + esc(x.name) + '</b><em>' + (!ready(x) ? 'Not ready' : LG ? 'Propose' : 'Build · ' + money(FT.railPriceSolo(S, x.rid))) + '</em><span>' + (!ready(x) ? 'No level ' + FT.RAIL_LEVEL + ' Transit Hub yet' : !LG && FT.railPriceSolo(S, x.rid) > FT.RAIL_COST ? 'They are short of cash, so you would cover their half too' : 'Has a level ' + FT.RAIL_LEVEL + ' Transit Hub') + '</span></button>').join('') + '</div>' : '';
     }
-    return h + (notice && tab === 'league' ? '<p class="fine notice" role="status">' + esc(notice) + '</p>' : '') + '</div>';
+    return h + (notice && !LG && tab === 'build' ? '<p class="fine notice" role="status">' + esc(notice) + '</p>' : '') + '</div>';
   }
 
   function viewGameLeague() {
