@@ -388,9 +388,63 @@
     const btn = $('#modal-body .btn'); if (btn) btn.focus({ preventScroll: true });
   }
 
+  // ---- Score ticker: the league's matchups for the current week, scrolling along the bottom like a broadcast crawl.
+  // Shows the latest week with points on the board (LIVE or FINAL) and, once Sleeper posts them, next week's pairings with odds.
+  function tickerWeeks() {
+    const ws = Object.keys(L.weeks || {}).map(Number).sort((a, b) => a - b);
+    const scored = ws.filter((w) => Object.values(L.weeks[w].teams || {}).some((t) => t.pts > 0));
+    const cur = scored.length ? scored[scored.length - 1] : ws[0];
+    const nxt = cur != null && L.weeks[cur].complete && L.weeks[cur + 1] && Object.keys(L.weeks[cur + 1].teams || {}).length && cur + 1 <= (L.lastWeek || 17) ? cur + 1 : null;
+    return { cur, nxt };
+  }
+  function tickerGames(w) {
+    const wk = L.weeks[w], seen = {}, out = [];
+    for (const id in wk.teams) {
+      const a = +id, b = FT.opponentOf(wk, a);
+      if (b == null || seen[a]) continue;
+      seen[a] = seen[b] = 1;
+      out.push(a === S.rid || b === S.rid ? { a: a === S.rid ? a : b, b: a === S.rid ? b : a } : { a, b });
+    }
+    return out.sort((x, y) => (y.a === S.rid) - (x.a === S.rid));
+  }
+  function tickerHTML() {
+    if (!L || !L.weeks) return '';
+    const { cur, nxt } = tickerWeeks();
+    if (cur == null || !L.weeks[cur]) return '';
+    const wk = L.weeks[cur], final = !!wk.complete, nm = (id) => esc(FT.teamName(L, id));
+    const items = [];
+    const preview = (w, label) => {
+      const form = FT.Studio.scoring(L, w - 1);
+      items.push('<span class="tk-tag next">Week ' + w + ' · ' + label + '</span>');
+      tickerGames(w).forEach((g) => {
+        const p = form[g.a] && form[g.b] ? FT.Studio.winProb(form[g.a], form[g.b]) : 0.5, pa = Math.round(p * 100), up = (x) => (x ? ' class="up"' : '');
+        items.push('<span class="tk' + (g.a === S.rid ? ' me' : '') + '"><b' + up(pa > 50) + '>' + nm(g.a) + '</b><em' + up(pa > 50) + '>' + pa + '%</em><i>vs</i><em' + up(pa < 50) + '>' + (100 - pa) + '%</em><b' + up(pa < 50) + '>' + nm(g.b) + '</b></span>');
+      });
+    };
+    const started = Object.values(wk.teams).some((t) => t.pts > 0);
+    if (!final && !started) preview(cur, 'Kickoff');
+    else {
+    items.push('<span class="tk-tag ' + (final ? 'final' : 'live') + '">Week ' + cur + (wk.teams[S.rid] && wk.teams[S.rid].playoff ? ' · Playoffs' : '') + ' · ' + (final ? 'Final' : 'Live') + '</span>');
+    tickerGames(cur).forEach((g) => {
+      const pa = wk.teams[g.a].pts, pb = wk.teams[g.b].pts, lead = pa === pb ? 0 : pa > pb ? 1 : -1;
+      items.push('<span class="tk' + (g.a === S.rid ? ' me' : '') + '"><b class="' + (lead > 0 ? 'up' : '') + '">' + nm(g.a) + '</b><em class="' + (lead > 0 ? 'up' : '') + '">' + pa.toFixed(1) + '</em><i>–</i><em class="' + (lead < 0 ? 'up' : '') + '">' + pb.toFixed(1) + '</em><b class="' + (lead < 0 ? 'up' : '') + '">' + nm(g.b) + '</b>' + '</span>');
+    });
+    }
+    if (nxt) preview(nxt, 'Up next');
+    const run = items.join('<span class="tk-dot" aria-hidden="true">◆</span>');
+    // two copies side by side so the crawl loops without a gap; the copy is hidden from screen readers
+    return '<div class="tk-label">Scores</div><div class="tk-view"><div class="tk-track" style="--dur:' + Math.max(25, items.length * 5) + 's"><div class="tk-run">' + run + '<span class="tk-dot" aria-hidden="true">◆</span></div><div class="tk-run" aria-hidden="true">' + run + '<span class="tk-dot">◆</span></div></div></div>';
+  }
+  function ticker() {
+    const el = $('#ticker'), html = tickerHTML();
+    el.hidden = !html;
+    if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; } // leave the crawl running unless the scores changed
+  }
+
   function render() {
     if (!S) return;
     hud();
+    ticker();
     document.documentElement.style.setProperty('--team', S.color);
     document.querySelectorAll('.tabs button').forEach((b) => { const on = b.dataset.v === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     if ((tab === 'bonus' && !LG) || (tab === 'admin' && !(LG && LG.view.admin))) tab = 'game';
