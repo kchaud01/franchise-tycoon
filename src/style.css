@@ -676,3 +676,11 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
   .tk-tag.live::before { animation: none; }
 }
 @media (max-width: 900px) { .ticker { position: sticky; bottom: 0; z-index: 4; } }
+/* sub-tab rows share the width however many tabs there are; the Herald keeps its newsprint inside the studio too */
+.st-tabs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.st-tabs button { font-size: 11.5px; }
+.st-inline .card.teaser { background: #f3eee2; color: #1c1a17; border-color: #d9d0bc; border-radius: 0; }
+.st-t { font-size: 13px; }
+.st-t th, .st-t td { padding: 6px 4px; }
+.st-t td:first-child { white-space: normal; }
+.st-t th { font-size: 10px; letter-spacing: .08em; }
