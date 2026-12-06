@@ -186,6 +186,24 @@ function createApp(opts) {
     return out;
   }
 
+  /** An episode from the browser: plain text and numbers only, within size limits. The page escapes all of it again. */
+  function cleanEpisode(ep) {
+    if (!ep || typeof ep !== 'object' || !Array.isArray(ep.lines) || !Array.isArray(ep.slides)) return null;
+    const HOSTS = ['rex', 'penny', 'dusty'], str = (x, n) => String(x == null ? '' : x).slice(0, n);
+    const hosts = (Array.isArray(ep.hosts) ? ep.hosts : []).filter((h) => HOSTS.indexOf(h) >= 0).slice(0, 3);
+    const slides = ep.slides.slice(0, 60);
+    const lines = ep.lines.slice(0, 120).filter((l) => l && HOSTS.indexOf(l.h) >= 0 && typeof l.t === 'string' && l.t.trim())
+      .map((l) => ({ h: l.h, t: str(l.t, 500), s: Math.max(0, Math.min(slides.length - 1, Math.floor(+l.s) || 0)) }));
+    if (!hosts.length || !lines.length || JSON.stringify(slides).length > 40000) return null;
+    const words = lines.reduce((a, l) => a + (l.t.match(/\S+/g) || []).length, 0);
+    return {
+      title: str(ep.title, 80) || 'Untitled episode', week: Math.max(0, Math.min(30, Math.floor(+ep.week) || 0)),
+      kinds: (Array.isArray(ep.kinds) ? ep.kinds : []).filter((k) => ['recap', 'preview', 'race', 'money', 'season'].indexOf(k) >= 0),
+      hosts, style: ['clean', 'spicy', 'savage'].indexOf(ep.style) >= 0 ? ep.style : 'spicy', length: str(ep.length, 4),
+      lines, slides: JSON.parse(JSON.stringify(slides)), words, secs: Math.round(words / 2.6),
+    };
+  }
+
   function view(lg, who, origin) {
     const through = lg.week - 1;
     const st = FT.standings(lg.data, through);
@@ -203,6 +221,7 @@ function createApp(opts) {
     const mu = FT.matchup(lg.data, lg.week, who.rid);
     if (mu && !mu.bye && lg.teams[mu.oppId]) v.travel = mu.home ? { in: FT.travelers(lg.teams[mu.oppId].f, me.f) } : { out: FT.travelers(me.f, lg.teams[mu.oppId].f) };
     v.news = (lg.news || []).slice(-400);
+    v.episodes = (lg.episodes || []).map((e) => Object.assign({}, e, { by: FT.teamName(lg.data, e.rid) }));
     v.wagers = ((lg.wagers || {})[lg.week] || []).filter((w) => w.from === who.rid || w.to === who.rid);
     v.wagerOpen = v.phase === 'open' && FT.wagerOpen(lg.data, lg.week, who.rid);
     v.railOffers = (lg.railOffers || []).filter((o) => o.status === 'offered' && (o.from === who.rid || o.to === who.rid));
@@ -280,6 +299,21 @@ function createApp(opts) {
         break;
       }
       case 'color': must(/^#[0-9a-f]{6}$/i.test(b.v), 'Unknown colour.'); f.color = b.v; break;
+      case 'episode': { // a Hot Mic episode an owner made in the Comms Center, shared with the whole league
+        const ep = cleanEpisode(b.ep);
+        must(ep, 'That episode could not be read.');
+        const list = (lg.episodes = lg.episodes || []);
+        must(list.filter((e) => e.rid === who.rid && e.at > now() - 864e5).length < 8, 'That is plenty of episodes for one day.');
+        list.push(Object.assign(ep, { id: 'ep' + now().toString(36) + who.rid, rid: who.rid, at: now() }));
+        lg.episodes = list.slice(-60);
+        break;
+      }
+      case 'episodeDel': {
+        const list = lg.episodes || [], i = list.findIndex((e) => e.id === String(b.id) && (e.rid === who.rid || who.admin));
+        must(i >= 0, 'That episode is not yours to remove.');
+        list.splice(i, 1);
+        break;
+      }
       case 'override': { // the commissioner's own number for one team's bonus in one week; null goes back to the calculated value
         must(who.admin, 'Only the commissioner can edit score adjustments.');
         const W = +b.week; must(Number.isInteger(W) && lg.bonus[W - 1], 'There is no bonus table for that week.');

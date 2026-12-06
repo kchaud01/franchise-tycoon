@@ -53,6 +53,29 @@ const assert = require('assert');
   await page.click('[data-act="gohome"]');
   await page.waitForFunction(() => !window.FTApp.renderer.trip, null, { timeout: 5000 });
   assert(await page.evaluate(() => window.FTApp.renderer.state === window.FTApp.state), 'the journey home ends in your own city');
+  // Ledger / Hot Mic: weekly episodes, a written and published episode, analysis, legacy, and the Broadcast Center as its door
+  await page.click('#tab-ledger');
+  assert.strictEqual(await page.locator('.histrow').count(), 9, 'the Ledger sub-tab opens first');
+  await page.click('[data-sa="tab"][data-v="board"]'); await page.waitForSelector('.st-feat');
+  await page.click('[data-sa="tab"][data-v="episodes"]');
+  assert.strictEqual(await page.locator('.st-eprow').count(), 9, 'one weekly episode per game day');
+  await page.click('[data-sa="tab"][data-v="create"]'); await page.click('[data-sa="write"]');
+  assert((await page.inputValue('#st-script')).startsWith('REX:'), 'a script is written');
+  await page.fill('#st-script', 'REX: Short and sweet.\nPENNY: Agreed.'); await page.click('[data-sa="apply"]');
+  await page.click('[data-sa="publish"]');
+  await page.waitForSelector('.st-eprow');
+  assert.strictEqual(await page.locator('.st-eprow').count(), 10, 'the published episode joins the list');
+  await page.click('.st-eprow >> nth=0'); // tapping an episode plays it
+  await page.waitForFunction(() => /Agreed/.test(document.querySelector('.st-cap').textContent), null, { timeout: 8000 });
+  await page.click('[data-sa="tab"][data-v="legacy"]'); await page.waitForSelector('.st-year');
+  await page.click('[data-sa="tab"][data-v="home"]');
+  assert.strictEqual(await page.locator('.histrow').count(), 9, 'back to the Ledger');
+  await page.evaluate(() => { window.FTApp.state.cash += 1e6; });
+  await page.click('#tab-build'); await lot(1, 0); await page.click('[data-act="build"][data-v="media"]');
+  await page.click('#tab-game'); await lot(1, 0);
+  await page.waitForSelector('[data-sa="tab"][data-v="episodes"].on', { timeout: 3000 });
+  assert(await page.locator('#tab-ledger.on').count(), 'the Broadcast Center opens Ledger / Hot Mic');
+  assert(await page.locator('[data-sa="tab"][data-v="episodes"].on').count(), 'on the Hot Mic sub-tab');
   // Sleeper path: an unknown username gives a readable error (needs network)
   await page.click('#btn-menu'); await page.click('#btn-switch');
   await page.fill('#username', 'zz_no_such_user_zz_9182'); await page.click('#connect button');
