@@ -16,6 +16,9 @@ const assert = require('assert');
   // League follows the league's own calendar: last week's finals show before this franchise has played a game
   await page.click('#tab-league');
   assert(await page.locator('.st-game.done').count() >= 5, 'League shows the latest final week from day one');
+  await page.click('.teaser'); // the Herald covers finished weeks before this franchise plays one, and says when it is the demo
+  assert(await page.locator('#herald .paper-main').count() && await page.locator('#herald .demo-note').count(), 'the Herald opens with a demo notice');
+  await page.click('[data-act="heraldclose"]');
   await page.click('[data-sa="tab"][data-v="race"]');
   assert(await page.locator('.st-t tbody tr').count() >= 10, 'The Race has odds from day one');
   assert(!(await page.locator('table >> text=/^0-0$/').count()), 'franchise records are the league\'s real ones');

@@ -698,9 +698,21 @@
     'WANTED: Scout with a good eye. Must name the best prospect in under three seconds.',
     'FOR SALE: Bench player. Scored 40 last week, on the bench.',
   ];
+  /** The Herald. Football coverage (results, upsets, players, streaks, trades) is written fresh from the league's own
+      data for every finished week, so it always carries the real team and player names and covers weeks this
+      franchise has not played yet. Stored items add the sim side: money, crowds, milestones, wagers, rail. */
   function heraldItems() {
-    const all = LG ? LG.view.news || [] : S.news || [];
-    return all.map((n) => ({ week: n.week, kind: n.kind, weight: n.weight || 4, head: n.head || n.text, body: n.head ? n.body || '' : '' }));
+    const all = LG ? LG.view.news || [] : S.news || [], nameOf = (rid) => (rid === S.rid ? S.name : FT.teamName(L, rid));
+    const out = all.filter((n) => FT.FOOTBALL_KINDS.indexOf(n.kind) < 0).map((n) => ({ week: n.week, kind: n.kind, weight: n.weight || 4, head: n.head || n.text, body: n.head ? n.body || '' : '' }));
+    const key = L.leagueId + ':' + L.syncedAt + ':' + Object.values(L.weeks || {}).filter((wk) => wk.complete).length + ':' + Object.keys(L.players || {}).length + ':' + S.name;
+    if (!heraldItems.cache || heraldItems.cache.k !== key) {
+      const fresh = [];
+      Object.keys(L.weeks || {}).map(Number).filter((w) => w <= (L.lastWeek || 17) && L.weeks[w].complete).forEach((w) => {
+        FT.weekStories(L, w, null, nameOf).concat(FT.tradeNews(L, w)).forEach((n) => fresh.push({ week: w, kind: n.kind, weight: n.weight || 4, head: n.head, body: n.body || '' }));
+      });
+      heraldItems.cache = { k: key, v: fresh };
+    }
+    return out.concat(heraldItems.cache.v);
   }
   function heraldWeeks() { return Array.from(new Set(heraldItems().map((n) => n.week))).filter((w) => w > 0).sort((a, b) => a - b); }
   /** A front-page teaser on the League tab. */
@@ -721,7 +733,7 @@
     const ads = [0, 1, 2].map((k) => CLASSIFIEDS[(w * 3 + k) % CLASSIFIEDS.length]);
     let h = '<div class="paper" role="document">' +
       '<div class="paper-top"><button class="pnav" data-act="herald" data-v="' + weeks[i - 1] + '"' + (i > 0 ? '' : ' disabled') + ' aria-label="Earlier edition">‹ Earlier</button><button class="pclose" data-act="heraldclose" aria-label="Close the Herald">Close ✕</button><button class="pnav" data-act="herald" data-v="' + weeks[i + 1] + '"' + (i < weeks.length - 1 ? '' : ' disabled') + ' aria-label="Later edition">Later ›</button></div>' +
-      '<header class="mast"><h1>The Daily Herald</h1><div class="dateline"><span>Vol. ' + esc(L2.season) + ' · No. ' + w + '</span><span>' + esc(L2.name) + '</span><span>Week ' + w + ' edition · 25¢</span></div></header>';
+      '<header class="mast"><h1>The Daily Herald</h1><div class="dateline"><span>Vol. ' + esc(L2.season) + ' · No. ' + w + '</span><span>' + esc(L2.name) + '</span><span>Week ' + w + ' edition · 25¢</span></div>' + (L2.source === 'sleeper' ? '' : '<p class="demo-note">This is the demo league: the teams and players are made up. To read about your own league, choose Menu, then Switch league, and connect Sleeper.</p>') + '</header>';
     h += '<div class="paper-grid"><div class="paper-main">';
     if (lead) h += '<article class="lead"><h2>' + esc(lead.head) + '</h2><p class="lede">' + esc(lead.body) + '</p></article>';
     if (second.length) h += '<div class="seconds">' + second.map((n) => '<article><h3>' + esc(n.head) + '</h3><p>' + esc(n.body) + '</p></article>').join('') + '</div>';
