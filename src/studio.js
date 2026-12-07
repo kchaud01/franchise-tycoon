@@ -560,23 +560,30 @@
 
   // ---- League sub-tabs: This Week (who's favoured, last week's finals) and The Race (playoff odds) ----
   const nmOf = (rid) => esc(C.nameOf(rid)), swOf = (rid) => '<i class="sw" style="background:' + esc(C.colorOf(rid) || '#93a2b5') + '"></i>';
+  // the League tab reads the league's own calendar (C.leagueWeeks), not how far this franchise has played
+  const calendar = () => (C.leagueWeeks ? C.leagueWeeks() : { recap: C.recapWeek(), preview: C.previewWeek() });
   function viewWeek() {
-    const L = C.league, R = C.recapWeek(), P = C.previewWeek(), nm = nmOf, sw = swOf;
+    const L = C.league, cal = calendar(), R = cal.recap, P = cal.preview, nm = nmOf, sw = swOf;
     let h = '';
     const wk = P && L.weeks[P];
     if (!wk || !Object.keys(wk.teams).length) h += '<div class="card"><p class="fine">No fixtures posted for the coming week yet.</p></div>';
     else {
       const fx = fixtures(L, P, scoring(L, P - 1)), live = !wk.complete && fx.some((f) => f.live);
-      h += '<div class="card"><h3>Week ' + P + (live ? ' · live' : '') + ' · who\'s favoured</h3><div class="st-games">' + fx.map((f) => {
-        const m = FT.matchup(L, P, f.a);
-        return '<div class="st-game' + (f.a === C.me || f.b === C.me ? ' mine' : '') + '"><div class="t">' + sw(f.a) + '<span>' + nm(f.a) + '</span>' + (live ? '<b>' + r1(f.sa) + '</b>' : '') + '<em>' + Math.round(f.p * 100) + '%</em></div><div class="pbar"><i style="width:' + f.p * 100 + '%;background:' + esc(C.colorOf(f.a) || '#ffd685') + '"></i></div><div class="t">' + sw(f.b) + '<span>' + nm(f.b) + '</span>' + (live ? '<b>' + r1(f.sb) + '</b>' : '') + '<em>' + Math.round((1 - f.p) * 100) + '%</em></div><small>' + (m ? (m.home ? nm(f.a) + ' host' : nm(f.b) + ' host') + (m.night ? ' · night game' : '') + (m.playoff ? ' · playoffs' : '') : '') + '</small></div>';
+      // once points are on the board the card shows the live score (leader in bold, bar by share of points); the odds
+      // stay as a footnote, since they are pre-game numbers
+      h += '<div class="card"><h3>Week ' + P + (live ? ' · live scores' : ' · who\'s favoured') + '</h3><div class="st-games">' + fx.map((f) => {
+        const m = FT.matchup(L, P, f.a), pa = Math.round(f.p * 100), share = f.sa + f.sb > 0 ? (f.sa / (f.sa + f.sb)) * 100 : 50;
+        const side = (rid, pts, p, lead) => '<div class="t' + (live && lead ? ' win' : '') + '">' + sw(rid) + '<span>' + nm(rid) + '</span>' + (live ? '<b>' + r1(pts) + '</b>' : '<em>' + p + '%</em>') + '</div>';
+        const where = m ? (m.home ? nm(f.a) + ' host' : nm(f.b) + ' host') + (m.night ? ' · night game' : '') + (m.playoff ? ' · playoffs' : '') : '';
+        return '<div class="st-game' + (live ? ' inplay' : '') + (f.a === C.me || f.b === C.me ? ' mine' : '') + '">' + side(f.a, f.sa, pa, f.sa > f.sb) + '<div class="pbar"><i style="width:' + (live ? share : pa) + '%;background:' + esc(C.colorOf(f.a) || '#ffd685') + '"></i></div>' + side(f.b, f.sb, 100 - pa, f.sb > f.sa) +
+          '<small>' + where + (live ? (where ? ' · ' : '') + 'pre-game ' + (pa >= 50 ? nm(f.a) + ' ' + pa : nm(f.b) + ' ' + (100 - pa)) + '%' : '') + '</small></div>';
       }).join('') + '</div></div>';
     }
     if (R && L.weeks[R]) h += '<div class="card"><h3>Week ' + R + ' final</h3><div class="st-games">' + games(L, R).map((g) => '<div class="st-game done' + (g.a === C.me || g.b === C.me ? ' mine' : '') + '"><div class="t win">' + sw(g.a) + '<span>' + nm(g.a) + '</span><b>' + r1(g.pa) + '</b></div><div class="t">' + sw(g.b) + '<span>' + nm(g.b) + '</span><b>' + r1(g.pb) + '</b></div></div>').join('') + '</div></div>';
     return h;
   }
   function viewRace() {
-    const L = C.league, R = C.recapWeek(), nm = nmOf, sw = swOf;
+    const L = C.league, R = calendar().recap, nm = nmOf, sw = swOf;
     let h = '';
     const through = Math.min(R || 0, (L.playoffStart || 15) - 1);
     if (!through) h += '<div class="card"><p class="fine">The race starts once a week has been played.</p></div>';
@@ -862,7 +869,7 @@
   function onChange(e) { const b = e.target.closest('[data-sa]'); if (b && (b.dataset.sa === 'angle' || b.dataset.sa === 'mute')) ACT[b.dataset.sa](b.dataset.v, b); }
   /** Show the studio inside the app's panel. The app calls this every time it draws the Hot Mic or League tab.
       ctx: {mount (element), group ('league' | 'hotmic'), tab (go to this sub-tab), top(), weekTop(), franchises() (the app's own cards), league, me, nameOf, colorOf,
-      board(), news(), history(), recapWeek(), recapWeeks(), previewWeek(), published(), publish(ep), unpublish(id),
+      board(), news(), history(), recapWeek(), recapWeeks(), previewWeek(), leagueWeeks() -> {recap, preview} (optional), published(), publish(ep), unpublish(id),
       loadHistory(), shared}. A remount onto the same element keeps whatever the owner is typing. */
   function mount(ctx) {
     if (!hasDOM || !ctx.mount) return;

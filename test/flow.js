@@ -13,6 +13,14 @@ const assert = require('assert');
   assert((await page.textContent('#panel')).includes('Your city'), 'a new franchise starts on the look panel');
   assert(await page.locator('#ticker:not([hidden]) .tk').count() >= 5, 'the score ticker lists the week\'s matchups');
   assert(await page.locator('#ticker .tk.me').count(), 'your own game is highlighted on the ticker');
+  // League follows the league's own calendar: last week's finals show before this franchise has played a game
+  await page.click('#tab-league');
+  assert(await page.locator('.st-game.done').count() >= 5, 'League shows the latest final week from day one');
+  await page.click('[data-sa="tab"][data-v="race"]');
+  assert(await page.locator('.st-t tbody tr').count() >= 10, 'The Race has odds from day one');
+  assert(!(await page.locator('table >> text=/^0-0$/').count()), 'franchise records are the league\'s real ones');
+  await page.click('[data-sa="tab"][data-v="week"]');
+  await page.click('#btn-menu'); await page.click('#menu [data-act="customize"]');
   await page.click('[data-act="setsetting"][data-v="beach"]'); await page.click('[data-act="setcolor2"][data-v="#22282f"]');
   assert.deepStrictEqual(await page.evaluate(() => [window.FTApp.state.setting, window.FTApp.state.color2]), ['beach', '#22282f']);
   const lot = async (r, c) => {

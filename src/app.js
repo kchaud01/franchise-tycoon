@@ -110,18 +110,23 @@
   function fetchNames() {
     FT.Sleeper.loadNames(L).then((changed) => { if (changed) { save(); render(); } }).catch(() => { /* names are a nicety */ });
   }
-  async function sync() {
+  async function sync(quiet) {
     if (!L || busy) return;
     if (L.source !== 'sleeper') { notice = 'The demo league has no live feed. Use "Skip ahead a week" on the Game Day tab.'; render(); return; }
-    busy = true; notice = 'Checking Sleeper…'; render();
+    busy = true; if (!quiet) { notice = 'Checking Sleeper…'; render(); }
     try {
       const fresh = await FT.Sleeper.loadLeague(conn.leagueId, conn.userId);
       fresh.myRosterId = L.myRosterId; fresh.players = L.players || {};
-      L = fresh; notice = 'Synced with Sleeper just now.';
+      L = fresh; if (!quiet) notice = 'Synced with Sleeper just now.';
       save(); fetchNames();
-    } catch (e) { notice = e.code === 'network' ? 'Sleeper cannot be reached from this page, so the league was not refreshed.' : e.message; }
+    } catch (e) { if (!quiet) notice = e.code === 'network' ? 'Sleeper cannot be reached from this page, so the league was not refreshed.' : e.message; }
     busy = false; render();
   }
+  /** Solo play: while a week is being played, read Sleeper again every two minutes so live scores keep moving. */
+  setInterval(() => {
+    if (LG || !L || L.source !== 'sleeper' || document.hidden || !$('#modal').hidden || $('#game').hidden) return;
+    if (Object.values(L.weeks || {}).some((wk) => wk.live) || Date.now() - (L.syncedAt || 0) > 15 * 6e4) sync(true);
+  }, 2 * 6e4);
 
   // ---- game views ---------------------------------------------------------------------
   function hud() {
@@ -331,7 +336,9 @@
     Object.assign(S, patch); save(); render();
   }
   function franchiseCard() {
-    const rows = LG ? LG.view.board : FT.leaderboard(S, L);
+    // records are the league's real ones (Sleeper's finished weeks), whatever week this franchise has reached
+    const rows = LG ? LG.view.board : FT.leaderboard(S, L), st = FT.standings(L, Math.min(leagueWeeks().recap, (L.playoffStart || 15) - 1));
+    rows.forEach((x) => { const s = st[x.rid]; if (s) x.record = s.w + '-' + s.l + (s.t ? '-' + s.t : ''); });
     return '<div class="card"><h3>Franchise values</h3><p class="fine">' + (LG ? 'Every owner in the league runs their own franchise on the league server. These are their real districts.' : 'Every manager in your league runs a franchise off their own fantasy results. Rival owners build automatically.') + '</p>' +
       '<div class="scroll"><table><thead><tr><th>#</th><th>Franchise</th><th>Record</th><th>Fans</th><th>Value</th></tr></thead><tbody>' +
       rows.map((x, i) => '<tr class="' + (x.me ? 'me' : '') + '"><td>' + (i + 1) + '</td><td>' + (x.me ? esc(x.name) : '<button class="linkbtn" data-act="visit" data-v="' + x.rid + '">' + esc(x.name) + '</button>') + '</td><td>' + x.record + '</td><td>' + num(x.fans) + '</td><td>' + money(x.value) + '</td></tr>').join('') +
@@ -620,6 +627,14 @@
     Object.keys(S.played).forEach((k) => { const [yr, w] = k.split(':'); if (yr === String(L.season)) out.push(+w); });
     return out.sort((a, b) => a - b);
   }
+  /** The League tab follows Sleeper's calendar, not how far this franchise has played: the latest final week, and the
+      week being played now (or the next posted one). */
+  function leagueWeeks() {
+    const last = L.lastWeek || 17, ws = Object.keys(L.weeks || {}).map(Number).filter((w) => w <= last).sort((a, b) => a - b);
+    const done = ws.filter((w) => L.weeks[w].complete), recap = done.length ? done[done.length - 1] : 0;
+    const preview = ws.find((w) => w > recap && Object.values(L.weeks[w].teams || {}).some((t) => t.mid != null));
+    return { recap, preview: preview || null };
+  }
   function localEpisodes() { try { return JSON.parse(localStorage.getItem(EP_KEY()) || '[]'); } catch (e) { return []; } }
   /** Past seasons for Legacy: generated for the demo, read from Sleeper once and kept on this device (they never change). */
   async function loadHistory() {
@@ -644,7 +659,7 @@
       board: () => boardRows().map((x) => Object.assign({}, x, x.me ? { name: S.name } : {})),
       news: () => heraldItems(),
       history: () => S.history || [],
-      recapWeeks,
+      recapWeeks, leagueWeeks,
       recapWeek: () => { const w = recapWeeks(); return w.length ? w[w.length - 1] : 0; },
       previewWeek: () => { const w = recapWeeks(), nx = (w.length ? w[w.length - 1] : (LG ? LG.view.week : FT.nextWeek(S, L).week || 1) - 1) + 1; return nx <= (L.lastWeek || 17) ? nx : null; },
       published: () => (LG ? (LG.view.episodes || []).map((e) => Object.assign({}, e, { mine: e.rid === S.rid })) : localEpisodes().map((e) => Object.assign({}, e, { mine: true }))),
