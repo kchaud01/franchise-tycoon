@@ -1,5 +1,5 @@
 /* Franchise Tycoon — Hot Mic: the podcast, league analysis and the league's history books, shown as sub-tabs of the
-   app's Ledger / Hot Mic tab (FT.Studio.mount). The Broadcast Center on the map opens it. The analysis, the script writer
+   app's Hot Mic and League tabs (FT.Studio.mount). The Broadcast Center on the map opens it. The analysis, the script writer
    and the history tables are pure functions over the normalized league (they run in Node for test/studio.js);
    nothing here changes money, hype or fans. Voices are Claude's own when the page runs as a Claude artifact
    (the `tts` capability), otherwise the browser's speech synthesis, best voices first. An owner can paste their own
@@ -929,23 +929,23 @@
     return h;
   }
 
-  // ---- frame: sub-tabs inside the app's Ledger / Hot Mic tab ----
-  // two sets of sub-tabs share this module: the League tab and the Ledger / Hot Mic tab
+  // ---- frame: sub-tabs inside the app's tabs ----
+  // two sets of sub-tabs share this module: the League tab and the Hot Mic tab
   const GROUPS = {
     league: { label: 'League', tabs: [['week', 'This Week'], ['race', 'The Race'], ['legacy', 'Legacy']] },
-    ledger: { label: 'Ledger and Hot Mic', tabs: [['home', 'Ledger'], ['episodes', 'Hot Mic'], ['create', 'Create']] },
+    hotmic: { label: 'Hot Mic', tabs: [['episodes', 'Episodes'], ['create', 'Create']] },
   };
-  const groupOf = (t) => (GROUPS.league.tabs.some(([k]) => k === t) ? 'league' : 'ledger');
+  const groupOf = (t) => (GROUPS.league.tabs.some(([k]) => k === t) ? 'league' : 'hotmic');
   function render() {
     if (!el) return;
-    if (ui.tab === 'create' && C.shared && !C.producer) ui.tab = ui.last.ledger = 'episodes';
+    if (ui.tab === 'create' && C.shared && !C.producer) ui.tab = ui.last.hotmic = 'episodes';
     const t = ui.tab, top = ui.group === 'league' && C.top ? C.top() : '';
-    const body = t === 'home' ? C.home() : t === 'create' ? viewCreate() : t === 'episodes' ? viewEpisodes() : t === 'legacy' ? viewLegacy()
+    const body = t === 'create' ? viewCreate() : t === 'episodes' ? viewEpisodes() : t === 'legacy' ? viewLegacy()
       : t === 'race' ? viewRace() + (C.franchises ? C.franchises() : '') + howCard() : (C.weekTop ? C.weekTop() : '') + viewWeek() + (C.weekBottom ? C.weekBottom() : '');
     const moved = ui.shown !== ui.tab + ':' + (ui.open || '');
     ui.shown = ui.tab + ':' + (ui.open || '');
     const G = GROUPS[ui.group], tabs = G.tabs.filter(([k2]) => k2 !== 'create' || !C.shared || C.producer); // in a league only the commissioner makes episodes
-    el.innerHTML = '<div class="st-inline g-' + ui.group + '"><nav class="st-tabs" role="tablist" aria-label="' + G.label + '">' + tabs.map(([k2, t]) => '<button role="tab" aria-selected="' + (ui.tab === k2) + '" class="' + (ui.tab === k2 ? 'on' : '') + '" data-sa="tab" data-v="' + k2 + '">' + t + '</button>').join('') + '</nav>' + top + body + '</div>';
+    el.innerHTML = '<div class="st-inline g-' + ui.group + '">' + (tabs.length > 1 ? '<nav class="st-tabs" role="tablist" aria-label="' + G.label + '">' + tabs.map(([k2, t]) => '<button role="tab" aria-selected="' + (ui.tab === k2) + '" class="' + (ui.tab === k2 ? 'on' : '') + '" data-sa="tab" data-v="' + k2 + '">' + t + '</button>').join('') + '</nav>' : '') + top + body + '</div>';
     const sc = el.closest('.panel');
     if (sc && moved && !ui.keepScroll) sc.scrollTop = 0;
     ui.keepScroll = false;
@@ -961,7 +961,7 @@
   }
   const ACT = {
     tab(v) { stop(); readDraft(); ui.tab = v; ui.last[groupOf(v)] = v; ui.open = null; render(); },
-    play(v) { ui.tab = ui.last.ledger = 'episodes'; ui.open = v; ui.prodMsg = ''; const ep = episodes().find((e) => e.id === v); render(); if (ep) play(ep, 0); },
+    play(v) { ui.tab = ui.last.hotmic = 'episodes'; ui.open = v; ui.prodMsg = ''; const ep = episodes().find((e) => e.id === v); render(); if (ep) play(ep, 0); },
     back() { stop(); ui.open = null; render(); },
     host(v) { readDraft(); const d = ui.draft.hosts, i = d.indexOf(v); if (i >= 0) { if (d.length > 1) d.splice(i, 1); } else if (d.length < 3) d.push(v); ui.keepScroll = true; render(); },
     kind(v) { readDraft(); const d = ui.draft.kinds, i = d.indexOf(v); if (i >= 0) { if (d.length > 1) d.splice(i, 1); } else d.push(v); ui.keepScroll = true; render(); },
@@ -1011,7 +1011,7 @@
       const t = el.querySelector('#st-title'), ep = Object.assign({}, ui.ep, { title: (t && t.value.trim()) || ui.ep.title });
       b.disabled = true;
       const vc = el.querySelector('#st-voice');
-      Promise.resolve(C.publish(ep, !!(vc && vc.checked))).then(() => { ui.msg = ''; ui.ep = null; ui.step = 1; ui.tab = ui.last.ledger = 'episodes'; ui.open = null; render(); }, (e) => { b.disabled = false; toast((e && e.message) || 'Publishing failed.'); });
+      Promise.resolve(C.publish(ep, !!(vc && vc.checked))).then(() => { ui.msg = ''; ui.ep = null; ui.step = 1; ui.tab = ui.last.hotmic = 'episodes'; ui.open = null; render(); }, (e) => { b.disabled = false; toast((e && e.message) || 'Publishing failed.'); });
     },
     elSave() { elRead(); ui.elMsg = Eleven.load().key ? 'Saved. Press play to hear the hosts.' : 'No key saved.'; elPaint(); },
     elLoad(v, b) {
@@ -1084,24 +1084,24 @@
     ACT[b.dataset.sa](b.dataset.v, b);
   }
   function onChange(e) { const b = e.target.closest('[data-sa]'); if (b && (b.dataset.sa === 'angle' || b.dataset.sa === 'mute')) ACT[b.dataset.sa](b.dataset.v, b); }
-  /** Show the studio inside the app's panel. The app calls this every time it draws the Ledger / Hot Mic tab.
-      ctx: {mount (element), home() (the Ledger view's HTML), tab (go to this sub-tab), league, me, nameOf, colorOf,
+  /** Show the studio inside the app's panel. The app calls this every time it draws the Hot Mic or League tab.
+      ctx: {mount (element), group ('league' | 'hotmic'), tab (go to this sub-tab), top(), weekTop(), franchises() (the app's own cards), league, me, nameOf, colorOf,
       board(), news(), history(), recapWeek(), recapWeeks(), previewWeek(), published(), publish(ep), unpublish(id),
       loadHistory(), shared}. A remount onto the same element keeps whatever the owner is typing. */
   function mount(ctx) {
     if (!hasDOM || !ctx.mount) return;
     const same = C && C.league && ctx.league && C.league.leagueId === ctx.league.leagueId;
     C = ctx;
-    if (!ui || !same) ui = { tab: 'home', group: 'ledger', last: { ledger: 'home', league: 'week' }, step: 1, draft: { hosts: ['rex', 'penny'], kinds: ['recap', 'preview'], length: '1m', style: 'spicy', notes: '', picked: [] } };
+    if (!ui || !same) ui = { tab: 'episodes', group: 'hotmic', last: { hotmic: 'episodes', league: 'week' }, step: 1, draft: { hosts: ['rex', 'penny'], kinds: ['recap', 'preview'], length: '1m', style: 'spicy', notes: '', picked: [] } };
     if (!same) ui.legacy = null;
     const data = C.recapWeeks().join(',') + ':' + C.news().length;
     if (ui.data !== data) { ui.data = data; ui.angles = null; ui.raceCache = null; }
-    const g = GROUPS[ctx.group] ? ctx.group : 'ledger', want = ctx.tab && groupOf(ctx.tab) === g ? ctx.tab : g !== ui.group ? ui.last[g] : ui.tab;
+    const g = GROUPS[ctx.group] ? ctx.group : 'hotmic', want = ctx.tab && groupOf(ctx.tab) === g ? ctx.tab : g !== ui.group ? ui.last[g] : ui.tab;
     const go = want !== ui.tab;
     if (go) { readDraftSafe(); if (want !== 'episodes') stop(); ui.tab = ui.last[g] = want; ui.open = null; }
     ui.group = g;
     // the same element: redraw on a tab switch and on the live views, but leave a script, a playing episode or Legacy alone
-    if (el === ctx.mount) { if (go || ['home', 'week', 'race'].indexOf(ui.tab) >= 0) render(); return; }
+    if (el === ctx.mount) { if (go || ['week', 'race'].indexOf(ui.tab) >= 0) render(); return; }
     el = ctx.mount;
     el.addEventListener('click', onClick); el.addEventListener('change', onChange);
     if (!mount.voices && Voice.ok()) { mount.voices = true; try { window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = () => { if (el && !(player && player.on)) paint(); }; } catch (e) { /* voices are optional */ } }
@@ -1109,7 +1109,7 @@
   }
   function readDraftSafe() { if (el && el.isConnected) readDraft(); }
 
-  FT.Studio = { HOSTS, STYLES, LENGTHS, KINDS, mount, tab: () => (ui ? ui.tab : 'home'), group: () => (ui ? ui.group : 'ledger'), stop,
+  FT.Studio = { HOSTS, STYLES, LENGTHS, KINDS, mount, tab: () => (ui ? ui.tab : 'episodes'), group: () => (ui ? ui.group : 'hotmic'), stop,
     scoring, winProb, fixtures, race, games, angles, writeEpisode, parseScript, scriptText, promptFor, legacy, slideHTML };
   if (typeof module !== 'undefined' && module.exports) module.exports = FT;
 })(typeof window !== 'undefined' ? window : globalThis);

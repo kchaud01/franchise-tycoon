@@ -6,18 +6,22 @@ A stadium-district sim driven by your Sleeper fantasy football league.
 
 Open `dist/franchise-tycoon.html` in a browser. Enter a Sleeper username or play the demo league. Nothing to install.
 
-## League and Ledger / Hot Mic
+## Game Day, League and Hot Mic
 
-The **League** tab is about everyone. Its sub-tabs:
+The **Game Day** tab has two sub-tabs:
 
-- **This Week**: the Daily Herald, who's favoured in every matchup (live scores while games are on), last week's finals, and rail links.
+- **This Week**: your next game. Set ticket prices, pick a promotion and open the gates.
+- **Season Ledger**: your season at a glance, weekly net, every game day's report and your milestones.
+
+The **League** tab is about everyone:
+
+- **This Week**: the Daily Herald, who's favoured in every matchup (live scores while games are on), and last week's finals.
 - **The Race**: playoff, top-seed and last-place odds from 5,000 simulated finishes, and franchise values. Tap a franchise to visit its city.
 - **Legacy**: champions and top four year by year, trophy case, records book, all-time standings and hall of shame, from your league's past seasons on Sleeper.
 
-The **Ledger / Hot Mic** tab is yours. Tapping your Broadcast Center on the map opens it on Hot Mic. Its sub-tabs:
+The **Hot Mic** tab is the league's podcast. Tapping your Broadcast Center on the map opens it.
 
-- **Ledger**: your season at a glance, weekly net, every game day's report and your milestones.
-- **Hot Mic**: an automatic episode after every finished week, plus everything you have published. In league mode Hot Mic is the commissioner's show: see [Hot Mic in league mode](#hot-mic-in-league-mode).
+- **Episodes**: an automatic episode after every finished week, plus everything you have published. In league mode Hot Mic is the commissioner's show: see [Hot Mic in league mode](#hot-mic-in-league-mode).
 - **Create** (solo, or the commissioner in league mode): make an episode of *Hot Mic*. Pick up to three hosts, the kinds of segment, a length and a tone, tick the storylines you want, and the script is written from your league's real numbers. Edit it, play it, then publish it. The hosts use the most natural voices your browser has: Microsoft Edge's "Natural" voices sound the most human, and on a Mac you can add Premium voices in System Settings › Accessibility › Spoken Content. "Copy Claude's prompt" gives you everything needed to have Claude write the script instead.
 - **ElevenLabs voices** (solo): open any episode and paste your own ElevenLabs API key in the "ElevenLabs voices" card under the player, then pick a voice for Rex, Penny and Dusty. The key stays in your browser.
 
@@ -45,7 +49,7 @@ Then open `http://localhost:8787`. The setup screen now offers **Start a league 
 
 ### Hot Mic in league mode
 
-The commissioner runs Hot Mic for the league. Owners get the Hot Mic sub-tab as a listening room with the episodes the commissioner has published, and no Create tab.
+The commissioner runs Hot Mic for the league. Owners get the Hot Mic tab as a listening room with the episodes the commissioner has published, and no Create sub-tab.
 
 1. **Give the server a key.** Create an API key at elevenlabs.io (Developers › API Keys) with Text to Speech and Voices read access, and set it as `ELEVENLABS_API_KEY` where the server runs. Restart the server. The key never reaches a browser.
 2. **Pick the voices.** On Hot Mic, open any episode. The **League voices (ElevenLabs)** card under the player lists the account's voices (**Load my voices**), plays a sample line per host (**Test**), and sets the model and a monthly character budget. The budget defaults to 10,000, the free plan's monthly credits.
