@@ -108,8 +108,14 @@ const U = (p) => new URL('http://x' + p);
   const o1 = sl.people.find((p) => p.name === 'Owner1');
   assert.strictEqual(o1.seasons, 2); assert.deepStrictEqual(o1.titles, ['2024']); assert.strictEqual(o1.top2, 2);
 
-  // --- league mode: owners publish episodes for everyone ---
-  const app = createApp({ demo: true });
+  // --- league mode: the commissioner publishes episodes for everyone, and the server voices them ---
+  const spoken = [];
+  let ttsFail = null;
+  const tts = {
+    voices: async () => [{ id: 'abcdefgh12', name: 'Custom' }],
+    speak: async (voice, text, model, speed) => { if (ttsFail) throw new Error(ttsFail); spoken.push({ voice, text, model, speed }); return Buffer.from('mp3:' + voice + ':' + text); },
+  };
+  const app = createApp({ demo: true, tts });
   const { token: admin } = await app.api('POST', U('/api/leagues'), { demo: true, cap: 5 });
   let v = await app.api('GET', U('/api/state?t=' + admin), {});
   const owner = v.invites.find((i) => !i.admin).token;
@@ -123,14 +129,68 @@ const U = (p) => new URL('http://x' + p);
   assert(pub.lines.every((l) => l.h !== 'villain' && l.t.length <= 500 && l.s < pub.slides.length), 'lines are cleaned');
   const o = await app.api('GET', U('/api/state?t=' + owner), {});
   assert.strictEqual(o.episodes.length, 1, 'every owner sees it');
+  assert(!o.voice && v.voice && v.voice.ready && v.voice.left === 10000, 'only the commissioner sees the voice budget');
+  let refusedOwner = false;
+  try { await app.api('POST', U('/api/act?t=' + owner), { a: 'episode', ep: lep }); } catch (e) { refusedOwner = /commissioner/.test(e.message); }
+  assert(refusedOwner, 'owners cannot publish');
+  refusedOwner = false;
+  try { await app.api('GET', U('/api/voices?t=' + owner), {}); } catch (e) { refusedOwner = e.status === 403; }
+  assert(refusedOwner, 'owners cannot list voices');
+  assert.strictEqual((await app.api('GET', U('/api/voices?t=' + admin), {})).voices[0].id, 'abcdefgh12');
+  // voice choices are validated; a bad id keeps the old one
+  v = await app.api('POST', U('/api/act?t=' + admin), { a: 'settings', v: { voices: { rex: 'abcdefgh12', penny: '../../etc' }, voiceModel: 'eleven_multilingual_v2', voiceBudget: 5000 } });
+  assert.deepStrictEqual([v.voice.voices.rex, v.voice.voices.penny, v.voice.model, v.voice.budget], ['abcdefgh12', 'Xb7hH8MSUJpSbSDYk0k2', 'eleven_multilingual_v2', 5000]);
+  // voicing: once on the server, every line, with each host's voice; owners fetch the same audio
+  const chars = pub.lines.reduce((a, l) => a + l.t.length, 0);
+  v = await app.api('POST', U('/api/act?t=' + admin), { a: 'voice', id: pub.id });
+  assert.strictEqual(v.episodes[0].voice.status, 'working');
+  await app.voicing();
+  v = await app.api('GET', U('/api/state?t=' + admin), {});
+  const ve = v.episodes[0];
+  assert.strictEqual(ve.voice.status, 'ready'); assert.strictEqual(ve.voice.n, pub.lines.length);
+  assert.strictEqual(spoken.length, pub.lines.length); assert(spoken.every((x) => x.model === 'eleven_multilingual_v2'));
+  assert(spoken.filter((x) => x.voice === 'abcdefgh12').length === pub.lines.filter((l) => l.h === 'rex').length, 'Rex speaks with his voice');
+  assert.strictEqual(v.voice.used, chars); assert.strictEqual(v.voice.left, 5000 - chars);
+  const clip = await app.api('GET', U('/api/audio?t=' + owner + '&ep=' + ve.id + '&i=0'), {});
+  assert.strictEqual(String(clip.binary), 'mp3:' + spoken.find((x) => x.text === pub.lines[0].t).voice + ':' + pub.lines[0].t); assert.strictEqual(clip.type, 'audio/mpeg');
+  refusedOwner = false;
+  try { await app.api('GET', U('/api/audio?t=' + owner + '&ep=' + ve.id + '&i=' + ve.voice.n), {}); } catch (e) { refusedOwner = e.status === 404; }
+  assert(refusedOwner, 'no audio past the last line');
+  // the monthly budget is enforced, and a failure is reported on the episode
+  await app.api('POST', U('/api/act?t=' + admin), { a: 'settings', v: { voiceBudget: chars + 10 } });
+  refusedOwner = false;
+  try { await app.api('POST', U('/api/act?t=' + admin), { a: 'voice', id: pub.id }); } catch (e) { refusedOwner = /budget/.test(e.message); }
+  assert(refusedOwner, 'over budget is refused');
+  await app.api('POST', U('/api/act?t=' + admin), { a: 'settings', v: { voiceBudget: 100000 } });
+  ttsFail = 'Your ElevenLabs credits are used up for this month.';
+  await app.api('POST', U('/api/act?t=' + admin), { a: 'voice', id: pub.id }); await app.voicing();
+  v = await app.api('GET', U('/api/state?t=' + admin), {});
+  assert.strictEqual(v.episodes[0].voice.status, 'failed'); assert(/credits/.test(v.episodes[0].voice.error));
+  ttsFail = null;
+  const t = await app.api('POST', U('/api/voiceTest?t=' + admin), { h: 'dusty', voice: 'abcdefgh12' });
+  assert(Buffer.from(t.audio, 'base64').toString().startsWith('mp3:abcdefgh12:Dusty'));
+  // publishing with voice: true voices it straight away
+  v = await app.api('POST', U('/api/act?t=' + admin), { a: 'episode', ep: Object.assign({}, lep, { title: 'Voiced' }), voice: true });
+  await app.voicing();
+  v = await app.api('GET', U('/api/state?t=' + admin), {});
+  assert.strictEqual(v.episodes.find((e) => e.title === 'Voiced').voice.status, 'ready');
+  v = await app.api('POST', U('/api/act?t=' + admin), { a: 'episodeDel', id: v.episodes.find((e) => e.title === 'Voiced').id });
+  // a server without a key says so
+  const bare = createApp({ demo: true });
+  const { token: ba } = await bare.api('POST', U('/api/leagues'), { demo: true, cap: 5 });
+  const bv = await bare.api('GET', U('/api/state?t=' + ba), {});
+  assert.strictEqual(bv.voice.ready, false);
+  refusedOwner = false;
+  try { await bare.api('POST', U('/api/act?t=' + ba), { a: 'episode', ep: lep, voice: true }); } catch (e) { refusedOwner = /ELEVENLABS_API_KEY/.test(e.message); }
+  assert(refusedOwner, 'voicing without a key is refused with the fix');
   let refused = false;
   try { await app.api('POST', U('/api/act?t=' + owner), { a: 'episodeDel', id: pub.id }); } catch (e) { refused = e.status === 400; }
   assert(refused, 'only the author or the commissioner can remove an episode');
   refused = false;
-  try { await app.api('POST', U('/api/act?t=' + owner), { a: 'episode', ep: { lines: [], slides: [] } }); } catch (e) { refused = e.status === 400; }
+  try { await app.api('POST', U('/api/act?t=' + admin), { a: 'episode', ep: { lines: [], slides: [] } }); } catch (e) { refused = e.status === 400; }
   assert(refused, 'an empty episode is refused');
   v = await app.api('POST', U('/api/act?t=' + admin), { a: 'episodeDel', id: pub.id });
   assert.strictEqual(v.episodes.length, 0);
 
-  console.log('studio: analysis, writer, legacy and shared episodes ok');
+  console.log('studio: analysis, writer, legacy, shared and voiced episodes ok');
 })().catch((e) => { console.error(e); process.exit(1); });

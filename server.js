@@ -1,11 +1,15 @@
 /* Franchise Tycoon — league server. One shared, authoritative game per fantasy league.
-   No dependencies. Run: node server.js   (PORT, DATA_FILE, CREATE_KEY and DEMO=1 are optional environment variables)
+   No dependencies. Run: node server.js   (PORT, DATA_FILE, CREATE_KEY, ELEVENLABS_API_KEY and DEMO=1 are optional
+   environment variables)
 
    - Serves the game page (dist/franchise-tycoon.html) and a small JSON API under /api.
    - Reads fantasy results from Sleeper itself, so nobody can edit them.
    - Every owner has a private link (a token). Builds, prices and promotions are accepted only while the week is open.
    - When Sleeper finalizes a week, every franchise is settled with the same engine the solo game uses, alongside an
-     auto-pilot twin per team, and the bonus table for the following week is posted. */
+     auto-pilot twin per team, and the bonus table for the following week is posted.
+   - Hot Mic is the commissioner's: only they publish episodes. With ELEVENLABS_API_KEY set, the server voices an
+     episode once (each line an MP3 next to the data file) and every owner plays the same audio. The key never leaves
+     the server; a monthly character budget in the league settings caps what it spends. */
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -17,9 +21,37 @@ require('./src/league.js');
 const COLORS = ['#e4572e', '#f2b33d', '#3aa88f', '#4f8fd9', '#b06ab3', '#d9436b', '#5aa845', '#d8d2c2'];
 const SYNC_MS = 4 * 60 * 1000;
 const PAYOUTS = ['all', 'half', 'top3'];
+// ---- ElevenLabs (Hot Mic voices) ----
+const VOICE_ID = /^[A-Za-z0-9]{8,40}$/;
+const VOICE_MODELS = ['eleven_flash_v2_5', 'eleven_multilingual_v2'];
+const VOICE_DEFAULTS = { rex: 'TX3LPaxmHKxFdv7VOQHJ', penny: 'Xb7hH8MSUJpSbSDYk0k2', dusty: 'nPczCjzI2devNBz1zQrb' }; // Liam, Alice, Brian
+const HOST_SPEED = { rex: 1.06, penny: 1.03, dusty: 0.95 };
+/** The ElevenLabs API with the server's own key: list the account's voices, and read one line to an MP3 buffer. */
+function elevenLabs(key) {
+  const req = async (pathname, init) => {
+    const r = await fetch('https://api.elevenlabs.io/v1/' + pathname, Object.assign({}, init, { headers: Object.assign({ 'xi-api-key': key }, init && init.headers) }));
+    if (r.ok) return r;
+    const j = await r.json().catch(() => ({})), d = j && j.detail;
+    const msg = (d && (d.message || d.status)) || (typeof d === 'string' ? d : '') || 'ElevenLabs answered ' + r.status;
+    throw new Error(/quota|credit/i.test(msg) ? 'Your ElevenLabs credits are used up for this month.' : r.status === 401 ? 'ElevenLabs refused the server\'s key: ' + msg : msg);
+  };
+  return {
+    async voices() {
+      const j = await (await req('voices')).json();
+      return (j.voices || []).filter((v) => VOICE_ID.test(v.voice_id || '')).map((v) => ({ id: v.voice_id, name: String(v.name || v.voice_id).slice(0, 40) + (v.labels && (v.labels.description || v.labels.accent) ? ' · ' + String(v.labels.description || v.labels.accent).slice(0, 30) : '') }));
+    },
+    async speak(voice, text, model, speed) {
+      const r = await req('text-to-speech/' + voice + '?output_format=mp3_44100_64', {
+        method: 'POST', headers: { 'content-type': 'application/json', accept: 'audio/mpeg' },
+        body: JSON.stringify({ text, model_id: model, voice_settings: { stability: 0.4, similarity_boost: 0.75, speed } }),
+      });
+      return Buffer.from(await r.arrayBuffer());
+    },
+  };
+}
 /** League settings the commissioner can change. Defaults come from Sleeper where Sleeper knows the answer. */
 function defaultSettings(data) {
-  return { mode: 'bonus', simMetric: 'net', prize: '', cap: 5, travelCut: 0.5, payout: 'all', playoffStart: data.playoffStart || 15, lastWeek: data.lastWeek || 17, playoffBonus: false, miniBoost: true, lockDay: 4, lockHour: 20 };
+  return { mode: 'bonus', simMetric: 'net', prize: '', cap: 5, travelCut: 0.5, payout: 'all', playoffStart: data.playoffStart || 15, lastWeek: data.lastWeek || 17, playoffBonus: false, miniBoost: true, lockDay: 4, lockHour: 20, voices: Object.assign({}, VOICE_DEFAULTS), voiceModel: VOICE_MODELS[0], voiceBudget: 10000 };
 }
 function cleanSettings(base, inp) {
   const s = Object.assign({}, base), int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
@@ -35,6 +67,12 @@ function cleanSettings(base, inp) {
   if (typeof inp.miniBoost === 'boolean') s.miniBoost = inp.miniBoost;
   if (int(inp.lockDay, 0, 6)) s.lockDay = inp.lockDay;
   if (int(inp.lockHour, 0, 23)) s.lockHour = inp.lockHour;
+  if (inp.voices && typeof inp.voices === 'object') {
+    s.voices = Object.assign({}, VOICE_DEFAULTS, base.voices);
+    for (const h in VOICE_DEFAULTS) if (VOICE_ID.test(String(inp.voices[h] || ''))) s.voices[h] = String(inp.voices[h]);
+  }
+  if (VOICE_MODELS.indexOf(inp.voiceModel) >= 0) s.voiceModel = inp.voiceModel;
+  if (int(inp.voiceBudget, 0, 1000000)) s.voiceBudget = inp.voiceBudget;
   return s;
 }
 
@@ -65,8 +103,11 @@ function createApp(opts) {
     load: (leagueId, userId) => FT.Sleeper.loadLeague(leagueId, userId),
     names: (league) => FT.Sleeper.loadNames(league),
   };
+  const tts = opts.tts || null; // the ElevenLabs client, or null when the server has no key
   let db = { leagues: {} };
   if (dataFile && fs.existsSync(dataFile)) db = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+  // a restart stops any voicing that was under way
+  Object.values(db.leagues).forEach((lg) => (lg.episodes || []).forEach((e) => { if (e.voice && e.voice.status === 'working') e.voice = { status: 'failed', error: 'The server restarted while voicing. Try again.' }; }));
   const save = () => {
     if (!dataFile) return;
     fs.mkdirSync(path.dirname(dataFile), { recursive: true });
@@ -75,6 +116,59 @@ function createApp(opts) {
   };
   const token = () => crypto.randomBytes(18).toString('base64url');
   const fail = (status, message) => Object.assign(new Error(message), { status });
+
+  // ---- Hot Mic audio: files beside the data file (memory when there is none), one MP3 per line ----
+  const audioDir = dataFile ? path.join(path.dirname(dataFile), 'audio') : null, mem = new Map(), jobs = {};
+  const safe = (x) => /^[\w-]{1,40}$/.test(String(x));
+  const audio = {
+    file: (lid, eid, i) => path.join(audioDir, lid, eid, i + '.mp3'),
+    put(lid, eid, i, buf) {
+      if (!audioDir) return void mem.set(lid + '/' + eid + '/' + i, buf);
+      fs.mkdirSync(path.join(audioDir, lid, eid), { recursive: true }); fs.writeFileSync(this.file(lid, eid, i), buf);
+    },
+    get(lid, eid, i) {
+      if (!safe(lid) || !safe(eid)) return null;
+      if (!audioDir) return mem.get(lid + '/' + eid + '/' + i) || null;
+      const f = this.file(lid, eid, i); return fs.existsSync(f) ? fs.readFileSync(f) : null;
+    },
+    drop(lid, eid) {
+      if (!safe(lid) || !safe(eid)) return;
+      if (!audioDir) { for (const k of [...mem.keys()]) if (k.startsWith(lid + '/' + eid + '/')) mem.delete(k); return; }
+      fs.rmSync(path.join(audioDir, lid, eid), { recursive: true, force: true });
+    },
+  };
+  const month = () => new Date(now()).toISOString().slice(0, 7);
+  const voiceSet = (lg) => ({ voices: Object.assign({}, VOICE_DEFAULTS, lg.settings.voices), model: VOICE_MODELS.indexOf(lg.settings.voiceModel) >= 0 ? lg.settings.voiceModel : VOICE_MODELS[0], budget: lg.settings.voiceBudget != null ? lg.settings.voiceBudget : 10000 });
+  const voiceUsed = (lg) => ((lg.voiceUse || {})[month()] || 0);
+  const voiceLeft = (lg) => Math.max(0, voiceSet(lg).budget - voiceUsed(lg));
+  function charge(lg, n) { const m = month(); lg.voiceUse = { [m]: ((lg.voiceUse || {})[m] || 0) + n }; }
+  const epChars = (ep) => ep.lines.reduce((a, l) => a + l.t.length, 0);
+  /** Can this episode be voiced now? Throws the reason when not. */
+  function voiceCheck(lg, ep) {
+    if (!tts) throw fail(400, 'The league server has no ElevenLabs key. Set ELEVENLABS_API_KEY where the server runs, then restart it.');
+    if ((lg.episodes || []).some((e) => e.voice && e.voice.status === 'working')) throw fail(400, 'An episode is being voiced already. Try again when it is done.');
+    const n = epChars(ep), left = voiceLeft(lg);
+    if (n > left) throw fail(400, 'That episode needs ' + n.toLocaleString('en-US') + ' characters, and this month\'s ElevenLabs budget has ' + left.toLocaleString('en-US') + ' left.');
+  }
+  /** Voice an episode in the background, two lines at a time; owners play the files once it is ready. */
+  function startVoice(lg, ep) {
+    voiceCheck(lg, ep);
+    audio.drop(lg.id, ep.id);
+    const { voices, model } = voiceSet(lg), n = ep.lines.length;
+    ep.voice = { status: 'working', done: 0, n, chars: epChars(ep) };
+    let next = 0;
+    const worker = async () => {
+      while (next < n) {
+        const k = next++, l = ep.lines[k];
+        const buf = await tts.speak(voices[l.h], l.t, model, HOST_SPEED[l.h] || 1);
+        audio.put(lg.id, ep.id, k, buf); charge(lg, l.t.length); ep.voice.done++;
+      }
+    };
+    jobs[ep.id] = Promise.all([worker(), worker()])
+      .then(() => { ep.voice = { status: 'ready', n, chars: ep.voice.chars, at: now(), model }; },
+        (e) => { audio.drop(lg.id, ep.id); ep.voice = { status: 'failed', error: String((e && e.message) || 'ElevenLabs did not answer.').slice(0, 200) }; })
+      .then(() => { delete jobs[ep.id]; save(); });
+  }
 
   /** The commissioner's playoff and season-length choices override what Sleeper reported. */
   function applySettings(lg) { lg.data.playoffStart = lg.settings.playoffStart; lg.data.lastWeek = lg.settings.lastWeek; }
@@ -222,6 +316,7 @@ function createApp(opts) {
     if (mu && !mu.bye && lg.teams[mu.oppId]) v.travel = mu.home ? { in: FT.travelers(lg.teams[mu.oppId].f, me.f) } : { out: FT.travelers(me.f, lg.teams[mu.oppId].f) };
     v.news = (lg.news || []).slice(-400);
     v.episodes = (lg.episodes || []).map((e) => Object.assign({}, e, { by: FT.teamName(lg.data, e.rid) }));
+    if (who.admin) { const vs = voiceSet(lg); v.voice = { ready: !!tts, used: voiceUsed(lg), left: voiceLeft(lg), budget: vs.budget, voices: vs.voices, model: vs.model }; }
     v.wagers = ((lg.wagers || {})[lg.week] || []).filter((w) => w.from === who.rid || w.to === who.rid);
     v.wagerOpen = v.phase === 'open' && FT.wagerOpen(lg.data, lg.week, who.rid);
     v.railOffers = (lg.railOffers || []).filter((o) => o.status === 'offered' && (o.from === who.rid || o.to === who.rid));
@@ -299,18 +394,31 @@ function createApp(opts) {
         break;
       }
       case 'color': must(/^#[0-9a-f]{6}$/i.test(b.v), 'Unknown colour.'); f.color = b.v; break;
-      case 'episode': { // a Hot Mic episode an owner made in the Comms Center, shared with the whole league
+      case 'episode': { // the commissioner's Hot Mic episode, published for the whole league (and voiced, when asked)
+        must(who.admin, 'Only the commissioner publishes Hot Mic episodes for the league.');
         const ep = cleanEpisode(b.ep);
         must(ep, 'That episode could not be read.');
         const list = (lg.episodes = lg.episodes || []);
         must(list.filter((e) => e.rid === who.rid && e.at > now() - 864e5).length < 8, 'That is plenty of episodes for one day.');
-        list.push(Object.assign(ep, { id: 'ep' + now().toString(36) + who.rid, rid: who.rid, at: now() }));
-        lg.episodes = list.slice(-60);
+        Object.assign(ep, { id: 'ep' + now().toString(36) + who.rid, rid: who.rid, at: now() });
+        if (b.voice) voiceCheck(lg, ep);
+        list.push(ep);
+        while (list.length > 60) { const old = list.shift(); audio.drop(lg.id, old.id); }
+        if (b.voice) startVoice(lg, ep);
+        break;
+      }
+      case 'voice': { // voice (or re-voice) a published episode with the league's ElevenLabs voices
+        must(who.admin, 'Only the commissioner can voice episodes.');
+        const ep = (lg.episodes || []).find((e) => e.id === String(b.id));
+        must(ep, 'That episode is gone.');
+        startVoice(lg, ep);
         break;
       }
       case 'episodeDel': {
         const list = lg.episodes || [], i = list.findIndex((e) => e.id === String(b.id) && (e.rid === who.rid || who.admin));
         must(i >= 0, 'That episode is not yours to remove.');
+        must(!(list[i].voice && list[i].voice.status === 'working'), 'That episode is being voiced. Remove it when it is done.');
+        audio.drop(lg.id, list[i].id);
         list.splice(i, 1);
         break;
       }
@@ -357,6 +465,28 @@ function createApp(opts) {
       return { token: Object.keys(lg.tokens).find((t) => lg.tokens[t].admin) };
     }
     if (route === 'GET /api/state') { const { lg, who } = find(tok); await sync(lg, url.searchParams.get('sync') === '1' && who.admin).catch(() => {}); return view(lg, who, origin); }
+    if (route === 'GET /api/audio') { // one voiced line, for any owner of the league
+      const { lg } = find(tok), ep = (lg.episodes || []).find((e) => e.id === url.searchParams.get('ep')), i = +url.searchParams.get('i');
+      if (!ep || !ep.voice || ep.voice.status !== 'ready' || !Number.isInteger(i) || i < 0 || i >= ep.voice.n) throw fail(404, 'No audio for that line.');
+      const buf = audio.get(lg.id, ep.id, i);
+      if (!buf) throw fail(404, 'No audio for that line.');
+      return { binary: buf, type: 'audio/mpeg' };
+    }
+    if (route === 'GET /api/voices' || route === 'POST /api/voiceTest') {
+      const { lg, who } = find(tok);
+      if (!who.admin) throw fail(403, 'Only the commissioner sets up Hot Mic voices.');
+      if (!tts) throw fail(400, 'The league server has no ElevenLabs key. Set ELEVENLABS_API_KEY where the server runs, then restart it.');
+      try {
+        if (route === 'GET /api/voices') return { voices: await tts.voices() };
+        const h = String(body.h), voice = String(body.voice || voiceSet(lg).voices[h] || '');
+        if (!HOST_SPEED[h] || !VOICE_ID.test(voice)) throw fail(400, 'Unknown host or voice.');
+        const text = { rex: 'Rex Dalton here, and this is Hot Mic!', penny: 'Penny Okafor on the money desk. Let\'s check the books.', dusty: 'Dusty Brannigan. Back in my day, we tested microphones by yelling.' }[h];
+        if (text.length > voiceLeft(lg)) throw fail(400, 'This month\'s ElevenLabs budget is spent.');
+        const buf = await tts.speak(voice, text, voiceSet(lg).model, HOST_SPEED[h]);
+        charge(lg, text.length); save();
+        return { audio: buf.toString('base64') };
+      } catch (e) { throw e.status ? e : fail(502, String(e.message || 'ElevenLabs did not answer.')); }
+    }
     if (route === 'POST /api/act') { const { lg, who } = find(tok); await sync(lg, false).catch(() => {}); act(lg, who, body || {}); return view(lg, who, origin); }
     throw fail(404, 'Not found.');
   }
@@ -372,19 +502,23 @@ function createApp(opts) {
       return fs.createReadStream(page).pipe(res);
     }
     let raw = '';
-    req.on('data', (c) => { raw += c; if (raw.length > 20000) req.destroy(); });
+    req.on('data', (c) => { raw += c; if (raw.length > 64000) req.destroy(); }); // room for an episode's slides (cleanEpisode allows 40,000)
     req.on('end', () => {
       let body = {};
       try { if (raw) body = JSON.parse(raw); } catch (e) { return send(400, { error: 'Bad request.' }); }
-      api(req.method, url, body, req.headers.host).then((out) => send(200, out), (e) => send(e.status || 500, { error: e.status ? e.message : 'The server hit an error. Try again in a minute.' }));
+      api(req.method, url, body, req.headers.host).then((out) => {
+        if (out && out.binary) { res.writeHead(200, { 'content-type': out.type, 'content-length': out.binary.length, 'cache-control': 'private, max-age=86400' }); return res.end(out.binary); }
+        send(200, out);
+      }, (e) => send(e.status || 500, { error: e.status ? e.message : 'The server hit an error. Try again in a minute.' }));
     });
   }
-  return { handle, api, db: () => db, lockAt, phase };
+  return { handle, api, db: () => db, lockAt, phase, voicing: () => Promise.all(Object.values(jobs)) };
 }
 
 if (require.main === module) {
   const port = +process.env.PORT || 8787;
-  const app = createApp({ dataFile: process.env.DATA_FILE || path.join(__dirname, 'data', 'leagues.json'), demo: process.env.DEMO === '1', createKey: process.env.CREATE_KEY || '' });
-  http.createServer(app.handle).listen(port, () => console.log('Franchise Tycoon league server on http://localhost:' + port));
+  const key = process.env.ELEVENLABS_API_KEY || '';
+  const app = createApp({ dataFile: process.env.DATA_FILE || path.join(__dirname, 'data', 'leagues.json'), demo: process.env.DEMO === '1', createKey: process.env.CREATE_KEY || '', tts: key ? elevenLabs(key) : null });
+  http.createServer(app.handle).listen(port, () => console.log('Franchise Tycoon league server on http://localhost:' + port + (key ? ' (Hot Mic voices: ElevenLabs)' : '')));
 }
-module.exports = { createApp, lockAt, easternToUtc, defaultSettings, cleanSettings };
+module.exports = { createApp, lockAt, easternToUtc, defaultSettings, cleanSettings, elevenLabs };

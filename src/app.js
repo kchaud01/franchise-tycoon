@@ -641,6 +641,13 @@
       mount: $('#studio-mount'), group, tab: go,
       top: visitGames, weekTop: newsCard, franchises: franchiseCard,
       league: L, me: S.rid, nameOf, colorOf, shared: !!LG,
+      producer: !LG || !!LG.view.admin, // in league mode Hot Mic is the commissioner's to run
+      voice: () => (LG && LG.view.admin ? LG.view.voice || null : null),
+      audio: (ep, i) => (LG && ep.voice && ep.voice.status === 'ready' && i < ep.voice.n ? 'api/audio?t=' + encodeURIComponent(LG.token) + '&ep=' + encodeURIComponent(ep.id) + '&i=' + i + '&v=' + ep.voice.at : null),
+      act: async (body) => { applyView(await api('act', body)); },
+      refresh: async () => { applyView(await api('state')); },
+      voiceList: () => api('voices'),
+      voiceTest: (h, voice) => api('voiceTest', { h, voice }),
       board: () => boardRows().map((x) => Object.assign({}, x, x.me ? { name: S.name } : {})),
       news: () => heraldItems(),
       history: () => S.history || [],
@@ -648,9 +655,9 @@
       recapWeek: () => { const w = recapWeeks(); return w.length ? w[w.length - 1] : 0; },
       previewWeek: () => { const w = recapWeeks(), nx = (w.length ? w[w.length - 1] : (LG ? LG.view.week : FT.nextWeek(S, L).week || 1) - 1) + 1; return nx <= (L.lastWeek || 17) ? nx : null; },
       published: () => (LG ? (LG.view.episodes || []).map((e) => Object.assign({}, e, { mine: e.rid === S.rid })) : localEpisodes().map((e) => Object.assign({}, e, { mine: true }))),
-      publish: async (ep) => {
+      publish: async (ep, voice) => {
         const keep = { title: ep.title, week: ep.week, kinds: ep.kinds, hosts: ep.hosts, style: ep.style, length: ep.length, lines: ep.lines, slides: ep.slides, words: ep.words, secs: ep.secs };
-        if (LG) { applyView(await api('act', { a: 'episode', ep: keep })); return; }
+        if (LG) { applyView(await api('act', { a: 'episode', ep: keep, voice: !!voice })); return; }
         const list = localEpisodes();
         list.push(Object.assign(keep, { id: 'ep' + Date.now().toString(36), at: Date.now(), by: S.name, league: L.name }));
         try { localStorage.setItem(EP_KEY(), JSON.stringify(list.slice(-40))); } catch (e) { throw new Error('This browser has no room to keep the episode.'); }
