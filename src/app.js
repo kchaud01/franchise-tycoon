@@ -14,7 +14,7 @@
 
   let S = null, L = null, conn = null;          // franchise state, league data, Sleeper connection
   let visiting = null;                          // roster id of the city on screen when it is not your own
-  let tab = 'game', selected = null, renderer = null, busy = false, notice = '', setup = { step: 'start', color: COLORS[0] };
+  let tab = 'game', gameSub = 'week', selected = null, renderer = null, busy = false, notice = '', setup = { step: 'start', color: COLORS[0] };
 
   // ---- persistence ---------------------------------------------------------------------
   function save() {
@@ -165,6 +165,12 @@
       const p = FT.PROMOS[id], off = p.cost > S.cash || (id === 'giveaway' && !r.home);
       return '<button data-act="promo" data-v="' + id + '" class="' + (S.promo === id ? 'on' : '') + '"' + (off ? ' disabled' : '') + ' aria-pressed="' + (S.promo === id) + '"><b>' + p.name + '</b><span>' + p.text + '</span><em>' + (p.cost ? money(p.cost) : 'Free') + '</em></button>';
     }).join('') + '</div></div>';
+  }
+  /** Game Day: this week's game, and the Season Ledger of every game day played. */
+  function viewGameDay() {
+    const subs = [['week', 'This Week'], ['ledger', 'Season Ledger']];
+    return '<div class="st-inline g-game"><nav class="st-tabs" role="tablist" aria-label="Game Day">' + subs.map(([k, t]) => '<button role="tab" aria-selected="' + (gameSub === k) + '" class="' + (gameSub === k ? 'on' : '') + '" data-act="gamesub" data-v="' + k + '">' + t + '</button>').join('') + '</nav>' +
+      (gameSub === 'ledger' ? viewLedger() : viewGame()) + '</div>';
   }
   function viewGame() {
     if (LG) return viewGameLeague();
@@ -348,7 +354,7 @@
       '<div class="lg-strip"><div><span>Record</span><b>' + S.wins + '-' + S.losses + '</b></div><div><span>Season net</span><b class="' + (total < 0 ? 'bad' : 'good') + '">' + money(total) + '</b></div>' +
       '<div><span>Best week</span><b>' + (best ? money(best.net) : '–') + '</b>' + (best ? '<small>Wk ' + best.r.week + '</small>' : '') + '</div><div><span>Sellouts</span><b>' + (S.sellouts || 0) + '</b></div></div></div>' +
       (S.history.length > 1 ? '<div class="card lg-card"><h3>Weekly net</h3><div class="st-spark" aria-label="Weekly net">' + (() => { const mx = Math.max(1, ...nets.map(Math.abs)); return S.history.map((rep) => '<i class="' + (rep.net < 0 ? 'neg' : '') + '" style="height:' + Math.max(4, (Math.abs(rep.net) / mx) * 100) + '%" title="Week ' + rep.r.week + ': ' + money(rep.net) + '"></i>').join(''); })() + '</div><p class="fine">Week ' + S.history[0].r.week + ' to ' + S.history[S.history.length - 1].r.week + '. Tap a game day below for the full report.</p></div>' : '') +
-      '<div class="card lg-card"><h3>Game days</h3>' + (hist ? '<div class="lg-days">' + hist + '</div>' : '<p class="fine">Nothing played yet. Your first game day is on the Game Day tab.</p>') + '</div>' +
+      '<div class="card lg-card"><h3>Game days</h3>' + (hist ? '<div class="lg-days">' + hist + '</div>' : '<p class="fine">Nothing played yet. Your first game day is on This Week.</p>') + '</div>' +
       '<div class="card lg-card"><h3>Milestones <small>' + got + ' of ' + FT.BADGES.length + '</small></h3><ul class="badges">' + badges + '</ul></div>';
   }
 
@@ -452,10 +458,10 @@
     if ((tab === 'bonus' && !LG) || (tab === 'admin' && !(LG && LG.view.admin))) tab = 'game';
     $('#tab-bonus').hidden = !LG; $('#tab-bonus').textContent = LG && !bonusMode() ? 'Standings' : 'Bonus'; $('#tab-admin').hidden = !(LG && LG.view.admin);
     $('#btn-switch').hidden = $('#btn-reset').hidden = !!LG; $('#btn-leave').hidden = !LG;
-    // the Ledger / Hot Mic tab belongs to the studio once it is up: redrawing it would wipe a script being edited
-    const keepStudio = (tab === 'ledger' || tab === 'league') && $('#studio-mount') && FT.Studio.group() === tab && ['episodes', 'create', 'legacy'].indexOf(FT.Studio.tab()) >= 0 && !studioGo;
-    if (!keepStudio) $('#panel').innerHTML = tab === 'game' ? viewGame() : tab === 'build' ? viewBuild() : tab === 'bonus' ? viewBonus() : tab === 'admin' ? viewAdmin() : tab === 'style' ? viewStyle() : '<div id="studio-mount" class="studio-mount"></div>';
-    if (tab === 'ledger' || tab === 'league') mountStudio(tab);
+    // the Hot Mic and League tabs belong to the studio once it is up: redrawing Create would wipe a script being edited
+    const keepStudio = (tab === 'hotmic' || tab === 'league') && $('#studio-mount') && FT.Studio.group() === tab && ['episodes', 'create', 'legacy'].indexOf(FT.Studio.tab()) >= 0 && !studioGo;
+    if (!keepStudio) $('#panel').innerHTML = tab === 'game' ? viewGameDay() : tab === 'build' ? viewBuild() : tab === 'bonus' ? viewBonus() : tab === 'admin' ? viewAdmin() : tab === 'style' ? viewStyle() : '<div id="studio-mount" class="studio-mount"></div>';
+    if (tab === 'hotmic' || tab === 'league') mountStudio(tab);
     const away = visitBanner();
     renderer.state = away || S; renderer.selected = away ? null : selected;
     // the town shows the kickoff time of the game on screen: the report's game while it is open, otherwise the next one
@@ -494,7 +500,7 @@
       const endDrag = () => { drag = null; };
       cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
       cv.addEventListener('pointerleave', () => { renderer.hover = null; });
-      cv.addEventListener('click', (e) => { if (moved) { moved = false; return; } if (renderer.trip) return; if (visiting != null) { const vr = boardRows().find((x) => x.rid === visiting), vd = vr && districtOf(vr), vk = pick(e); if (vd && vk && vd.grid[vk]) playMini(vd.grid[vk].type, { color: vd.color, name: vr.name }); return; } const k = pick(e); selected = k; setup.confirm = null; if (k && S.grid[k] && S.grid[k].type === 'media') { tab = 'ledger'; studioGo = 'episodes'; } else if (k) tab = 'build'; render(); });
+      cv.addEventListener('click', (e) => { if (moved) { moved = false; return; } if (renderer.trip) return; if (visiting != null) { const vr = boardRows().find((x) => x.rid === visiting), vd = vr && districtOf(vr), vk = pick(e); if (vd && vk && vd.grid[vk]) playMini(vd.grid[vk].type, { color: vd.color, name: vr.name }); return; } const k = pick(e); selected = k; setup.confirm = null; if (k && S.grid[k] && S.grid[k].type === 'media') { tab = 'hotmic'; studioGo = 'episodes'; } else if (k) tab = 'build'; render(); });
       cv.addEventListener('wheel', (e) => {
         if (document.documentElement.scrollHeight > window.innerHeight + 2) return; // stacked phone layout: let the page scroll
         e.preventDefault(); const b = cv.getBoundingClientRect();
@@ -597,11 +603,11 @@
     return '<div class="card"><h3>Matchup wager</h3>' + body + '</div>';
   }
   // ---- Hot Mic (src/studio.js) ----------------------------------------------------------------
-  // Lives in the Ledger / Hot Mic tab; the Broadcast Center is its door on the map. Everything it shows is read
+  // Lives in the Hot Mic tab; the Broadcast Center is its door on the map. Everything it shows is read
   // from the game through this context.
   const EP_KEY = () => 'franchise-tycoon-episodes-' + L.leagueId, HIST_KEY = (id) => 'franchise-tycoon-legacy-v1-' + id;
   function commsCard() {
-    return '<button class="card teaser comms" data-act="studio"><span class="mast-sm">🎙 Hot Mic</span><span class="ed">Podcast · analysis · legacy</span><b>Step into the studio</b><em>Open Ledger / Hot Mic →</em></button>';
+    return '<button class="card teaser comms" data-act="studio"><span class="mast-sm">🎙 Hot Mic</span><span class="ed">The league\'s podcast</span><b>Step into the studio</b><em>Open Hot Mic →</em></button>';
   }
   function colorOf(rid) {
     if (rid === S.rid) return S.color;
@@ -627,12 +633,12 @@
     try { localStorage.setItem(HIST_KEY(L.leagueId), JSON.stringify({ at: Date.now(), seasons })); } catch (e) { /* too big to keep: read it again next time */ }
     return seasons;
   }
-  let studioGo = null; // the sub-tab to show next time the League or Ledger / Hot Mic tab is drawn
+  let studioGo = null; // the sub-tab to show next time the League or Hot Mic tab is drawn
   function mountStudio(group) {
     const nameOf = (rid) => (rid === S.rid ? S.name : FT.teamName(L, rid));
     const go = studioGo; studioGo = null;
     FT.Studio.mount({
-      mount: $('#studio-mount'), group, tab: go, home: viewLedger,
+      mount: $('#studio-mount'), group, tab: go,
       top: visitGames, weekTop: newsCard, franchises: franchiseCard,
       league: L, me: S.rid, nameOf, colorOf, shared: !!LG,
       board: () => boardRows().map((x) => Object.assign({}, x, x.me ? { name: S.name } : {})),
@@ -904,7 +910,8 @@
     skip() { FT.setDemoWeek(L, L.demoThrough + 1); save(); render(); },
     newseason() { const seed = (L.seed || 2026) + 1; const nl = FT.demoLeague(seed, 3); nl.season = String(+L.season + 1); L = nl; S.wins = S.losses = 0; S.streak = 0; save(); render(); },
     mini(v) { playMini(v); },
-    studio(v) { $('#menu').hidden = true; visiting = null; tab = 'ledger'; studioGo = v || 'episodes'; render(); },
+    studio(v) { $('#menu').hidden = true; visiting = null; tab = 'hotmic'; studioGo = v || 'episodes'; render(); },
+    gamesub(v) { gameSub = v === 'ledger' ? 'ledger' : 'week'; $('#panel').scrollTop = 0; render(); },
     herald(v) { $('#modal').hidden = true; openHerald(v); },
     heraldclose() { const el = $('#herald'); if (el) el.remove(); },
     wager() {

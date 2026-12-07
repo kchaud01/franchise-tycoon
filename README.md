@@ -6,18 +6,22 @@ A stadium-district sim driven by your Sleeper fantasy football league.
 
 Open `dist/franchise-tycoon.html` in a browser. Enter a Sleeper username or play the demo league. Nothing to install.
 
-## League and Ledger / Hot Mic
+## Game Day, League and Hot Mic
 
-The **League** tab is about everyone. Its sub-tabs:
+The **Game Day** tab has two sub-tabs:
+
+- **This Week**: your next game. Set ticket prices, pick a promotion and open the gates.
+- **Season Ledger**: your season at a glance, weekly net, every game day's report and your milestones.
+
+The **League** tab is about everyone:
 
 - **This Week**: the Daily Herald, who's favoured in every matchup (live scores while games are on), and last week's finals.
 - **The Race**: playoff, top-seed and last-place odds from 5,000 simulated finishes, and franchise values. Tap a franchise to visit its city.
 - **Legacy**: champions and top four year by year, trophy case, records book, all-time standings and hall of shame, from your league's past seasons on Sleeper.
 
-The **Ledger / Hot Mic** tab is yours. Tapping your Broadcast Center on the map opens it on Hot Mic. Its sub-tabs:
+The **Hot Mic** tab is the league's podcast. Tapping your Broadcast Center on the map opens it.
 
-- **Ledger**: your season at a glance, weekly net, every game day's report and your milestones.
-- **Hot Mic**: an automatic episode after every finished week, plus everything owners have published. In league mode published episodes are shared with the whole league.
+- **Episodes**: an automatic episode after every finished week, plus everything owners have published. In league mode published episodes are shared with the whole league.
 - **Create**: make an episode of *Hot Mic*. Pick up to three hosts, the kinds of segment, a length and a tone, tick the storylines you want, and the script is written from your league's real numbers. Edit it, play it, then publish it. The hosts use the most natural voices your browser has: Microsoft Edge's "Natural" voices sound the most human, and on a Mac you can add Premium voices in System Settings › Accessibility › Spoken Content. "Copy Claude's prompt" gives you everything needed to have Claude write the script instead.
 
 ## League mode
