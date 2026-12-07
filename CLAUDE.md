@@ -3,6 +3,7 @@
 A stadium-district sim driven by a Sleeper fantasy football league. Solo play is client-only (one HTML file, no image assets). League mode adds `server.js`, a dependency-free Node server that holds one shared game per fantasy league and posts weekly bonus-point tables. See `README.md` for hosting.
 
 ## Commands
+- When giving the user terminal commands, always state where to run them with the full absolute path (start with `cd /full/path`), and say which machine or shell (their computer, Google Cloud Shell) it is.
 - `node build.js` — bundle `src/` into `dist/franchise-tycoon.html` (double-click to play) and `dist/artifact.html` (same page without the document wrapper).
 - `dist/gallery.html` (also built by `node build.js`) — every building level drawn with `FT.drawPreview()`, from `src/gallery.html` and `src/gallery.js`.
 - `npm start` — build, then run the league server on `http://localhost:8787` (`DEMO=1` allows demo leagues).
@@ -29,6 +30,8 @@ A stadium-district sim driven by a Sleeper fantasy football league. Solo play is
 - Night games: `weekResult().night` (about 38% of regular-season games, every playoff game). Broadcast +25%, home concessions +10%. The renderer has no separate night art: every colour passes through `tone()`, which darkens surfaces at night and keeps the colours in `EMIT` lit. Add new light colours to `EMIT`.
 - Map view: wheel or the +/− buttons zoom, drag pans (`zoomBy`, `panBy`, `resetView`).
 - Score ticker (`#ticker`, `tickerHTML()` in `app.js`): a crawl along the bottom of the game screen with every matchup of the latest week that has points (LIVE or FINAL), then the next week's posted pairings with win odds from `FT.Studio.scoring`/`winProb` (or the current week's, marked Kickoff, before any points). Your game is highlighted. Two copies of the run scroll by `-50%` so it loops; it pauses on hover, and reduced-motion users get a still, scrollable bar. `ticker()` only rewrites it when the scores change, so refreshes don't restart the crawl. Display only.
+- League tab weeks: This Week and The Race follow the league's own calendar (`leagueWeeks()` in `app.js`: latest final week, and the week being played or the next posted one), never how far this franchise has played. Hot Mic episodes still follow played weeks (`recapWeeks()`). Once a week has points, This Week shows live scores (`.st-game.inplay`; don't use `.live`, Game Day owns it) with the pre-game odds as a footnote. The franchise table shows the league's real records.
+- Live refresh: solo play re-reads Sleeper every two minutes while a week is live (`sync(true)`, quiet); league mode polls the server every minute and the server re-reads Sleeper at most every `SYNC_MS`.
 
 ## League mode
 - `server.js` is authoritative: it reads Sleeper itself, stores state in `data/leagues.json`, and runs the same `engine.js`. The page only sends actions (`POST /api/act`) and renders the view it gets back.
