@@ -684,3 +684,10 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
 .st-t th, .st-t td { padding: 6px 4px; }
 .st-t td:first-child { white-space: normal; }
 .st-t th { font-size: 10px; letter-spacing: .08em; }
+
+/* rail rides: each linked city is a button that travels there by train */
+.hub-links { display: flex; flex-direction: column; gap: 5px; }
+.hub-links button { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; text-align: left; padding: 9px 10px; background: rgba(111, 220, 154, .06); border: 1px solid var(--edge); clip-path: var(--cut-s); }
+.hub-links button:hover { background: rgba(111, 220, 154, .16); border-color: var(--mint); }
+.hub-links b { font: 700 16px/1.1 var(--display); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-links em { font: 700 11px var(--mono); font-style: normal; letter-spacing: .1em; text-transform: uppercase; color: var(--mint); }
