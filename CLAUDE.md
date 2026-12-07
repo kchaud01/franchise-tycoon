@@ -3,6 +3,7 @@
 A stadium-district sim driven by a Sleeper fantasy football league. Solo play is client-only (one HTML file, no image assets). League mode adds `server.js`, a dependency-free Node server that holds one shared game per fantasy league and posts weekly bonus-point tables. See `README.md` for hosting.
 
 ## Commands
+- When giving the user terminal commands, always state where to run them with the full absolute path (start with `cd /full/path`), and say which machine or shell (their computer, Google Cloud Shell) it is.
 - `node build.js` — bundle `src/` into `dist/franchise-tycoon.html` (double-click to play) and `dist/artifact.html` (same page without the document wrapper).
 - `dist/gallery.html` (also built by `node build.js`) — every building level drawn with `FT.drawPreview()`, from `src/gallery.html` and `src/gallery.js`.
 - `npm start` — build, then run the league server on `http://localhost:8787` (`DEMO=1` allows demo leagues).
