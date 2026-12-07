@@ -252,6 +252,7 @@ p.won { margin: 0; }
 .paper-top button:hover:not(:disabled) { color: #1c1a17; }
 .mast { text-align: center; border-bottom: 3px double #1c1a17; margin-bottom: 16px; }
 .mast h1 { font: 400 clamp(40px, 9vw, 76px)/1.05 "UnifrakturMaguntia", "Old English Text MT", Georgia, serif; margin: 4px 0 8px; text-transform: none; letter-spacing: 0; }
+.mast .demo-note { font: italic 13px/1.4 "Source Serif 4", Georgia, serif; margin: 8px auto 10px; max-width: 46ch; border: 1px solid #1c1a17; padding: 6px 10px; }
 .dateline { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; border-top: 1px solid #1c1a17; padding: 5px 0 6px; font: 600 12px var(--display); text-transform: uppercase; letter-spacing: .1em; }
 .paper-grid { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 26px; }
 .paper-main { min-width: 0; }
@@ -961,8 +962,8 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
   }
   /** What a team's trades in `week` did to its star power. Null when it made none.
       net = points-per-game above replacement gained minus given up. Draft picks are ignored. */
-  function tradeImpact(league, week, rid) {
-    const list = (league.trades && league.trades[week]) || [];
+  function tradeImpact(league, week, rid, only) { // only: value one trade by itself (for its headline)
+    const list = only ? [only] : (league.trades && league.trades[week]) || [];
     const got = [], gave = [];
     let net = 0;
     const item = (id) => { const avg = playerAvg(league, id, week); return { id, n: (league.players && league.players[id] && league.players[id].n) || '', avg: Math.round(avg * 10) / 10, v: Math.max(0, avg - REPLACEMENT) }; };
@@ -1187,8 +1188,9 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
         const got = Object.keys(tr.adds || {}).filter((id) => tr.adds[id] === rid).map(nm);
         return teamName(league, rid) + (got.length ? ' get ' + got.join(', ') : ' get draft picks');
       });
-      const imp = tr.rosters.map((rid) => ({ rid, t: tradeImpact(league, week, rid) })).filter((x) => x.t).sort((p, q) => q.t.net - p.t.net);
-      const fee = imp.length && imp[0].t.net >= 0.5 ? ' ' + teamName(league, imp[0].rid) + ' pay a $' + Math.round((imp[0].t.net * TRADE_FEE) / 1e3) + 'k transfer fee.' : '';
+      // each headline values its own trade; a team in several trades that week pays one fee for the lot
+      const imp = tr.rosters.map((rid) => ({ rid, t: tradeImpact(league, week, rid, tr) })).filter((x) => x.t).sort((p, q) => q.t.net - p.t.net);
+      const fee = imp.length && imp[0].t.net >= 0.5 ? ' ' + teamName(league, imp[0].rid) + ' gain the star power, worth $' + Math.round((imp[0].t.net * TRADE_FEE) / 1e3) + 'k in transfer fees.' : '';
       const star = imp.length && imp[0].t.net >= 0.5 && imp[0].t.in[0] ? imp[0] : null;
       const head = star ? 'Blockbuster: ' + teamName(league, star.rid) + ' land ' + (star.t.in[0].n || nm(star.t.in[0].id)) : 'Trade: ' + tr.rosters.map((r) => teamName(league, r)).join(' and ') + ' make a deal';
       const body = parts.join('; ') + '.' + fee + (star ? ' ' + pick(['Fans were lining up for new jerseys within the hour.', 'One city is celebrating; the other has questions for its front office.', 'Expect a welcome banner outside the stadium this week.'], week, star.rid) : '');
@@ -1213,6 +1215,8 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
   }
   /** Stories for one finished week. reps = {rid: settle() report} for every franchise that settled it.
       Each story: {week, kind, weight, head, body}; the edition leads with the heaviest. */
+  /** Kinds weekStories writes from the fantasy results alone; the page rewrites these from the league's latest data. */
+  const FOOTBALL_KINDS = ['game', 'upset', 'high', 'player', 'stars', 'dud', 'luck', 'low', 'table', 'streak', 'trade'];
   function weekStories(league, week, reps, nameOf) {
     const wk = league.weeks[week];
     if (!wk || !wk.complete) return [];
@@ -1247,6 +1251,25 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
     for (const id in wk.teams) (wk.teams[id].starters || []).forEach(([pid, p]) => { if (!star || p > star.p) star = { pid, p, rid: +id }; });
     const pname = star && league.players && league.players[star.pid] && league.players[star.pid].n;
     if (star && star.p >= 25 && pname) add('player', 6, 'Player of the week: ' + pname + ', ' + pts(star.p) + ' points', 'The top individual score in the league, for ' + name(star.rid) + '. ' + pick(['Jersey sales are expected to follow.', 'Expect a bobblehead night in their honour.', 'Rival owners are reportedly drafting trade offers.'], week, star.rid));
+    // more of the week from the real box scores: stars, a dud, hard luck, the low score and the top of the table
+    const pn = (pid) => league.players && league.players[pid] && league.players[pid].n, pos = (pid) => league.players && league.players[pid] && league.players[pid].pos;
+    const starts = [];
+    for (const id in wk.teams) (wk.teams[id].starters || []).forEach(([pid, p]) => starts.push({ pid, p, rid: +id }));
+    const stars = starts.filter((x) => pn(x.pid) && (!star || x.pid !== star.pid)).sort((a, b) => b.p - a.p).slice(0, 3);
+    if (stars.length >= 2) add('stars', 4, 'Also starring: ' + stars.map((x) => pn(x.pid)).join(', '), stars.map((x) => pn(x.pid) + ' ' + pts(x.p) + ' for ' + name(x.rid)).join('; ') + '.');
+    const dud = starts.filter((x) => pn(x.pid) && ['QB', 'RB', 'WR', 'TE'].indexOf(pos(x.pid)) >= 0).sort((a, b) => a.p - b.p)[0];
+    if (dud && dud.p <= 3) add('dud', 3, 'Dud of the week: ' + pn(dud.pid) + ', ' + pts(dud.p) + ' points', 'A starter for ' + name(dud.rid) + '. ' + pick(['The coaching staff would like a word.', 'Fans have started a petition.', 'That roster spot is officially under review.'], week, dud.rid));
+    if (games.length >= 2) {
+      const scores = games.reduce((a, g) => a.concat([g.pw, g.pl]), []).sort((a, b) => a - b), median = (scores[(scores.length - 1) >> 1] + scores[scores.length >> 1]) / 2;
+      const unlucky = games.slice().sort((x, y) => y.pl - x.pl)[0];
+      if (unlucky.pl > median) add('luck', 4, 'Hard luck: ' + name(unlucky.l) + ' score ' + pts(unlucky.pl) + ' and still lose', 'That beats the league\'s middle score of ' + pts(median) + ', but ' + name(unlucky.w) + ' had ' + pts(unlucky.pw) + '.');
+      const low = games.slice().sort((x, y) => x.pl - y.pl)[0];
+      add('low', 2, 'Week\'s low: ' + name(low.l) + ' manage ' + pts(low.pl), 'The lowest score in the league, in a loss to ' + name(low.w) + '.');
+    }
+    if (week < (league.playoffStart || 15)) {
+      const st = standings(league, week), first = Object.keys(st).sort((a, b) => st[a].rank - st[b].rank)[0];
+      if (first && st[first].w + st[first].l + st[first].t > 0) add('table', 3, 'Top of the table: ' + name(+first) + ' at ' + st[first].w + '-' + st[first].l + (st[first].t ? '-' + st[first].t : ''), 'First in the standings after Week ' + week + ', with ' + pts(st[first].pf) + ' points scored.');
+    }
     // streaks
     Object.keys(wk.teams).forEach((id) => {
       const n = streakAt(league, +id, week);
@@ -1541,7 +1564,7 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
     key, isStadium, median, standings, teamName, weekResult, newGame, newFranchise, neighbors, nearStadium, onEdge,
     synergy, effects, forecast, value, build, upgrade, demolish, refund, upgradeStadium, settle, aiTurn,
     nextWeek, playWeek, leaderboard, clamp, slot, matchup, bonusTable, opponentOf, tradeImpact, playerAvg, travelers, attachTravel,
-    attachWager, tradeNews, weekStories, streakAt, railReady, buildRail, linked, wagerOpen, offerWagerSolo, proposeRailSolo, railPriceSolo,
+    attachWager, tradeNews, weekStories, FOOTBALL_KINDS, streakAt, railReady, buildRail, linked, wagerOpen, offerWagerSolo, proposeRailSolo, railPriceSolo,
     TRADE_FEE, WAGER_MIN, WAGER_MAX, RAIL_COST, RAIL_LEVEL, RAIL_MAX, RAIL_RATE, MINI, MINI_TRIES, MINI_BOOST, MEDALS, miniMedal, recordMini,
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = FT;
@@ -5763,9 +5786,21 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
     'WANTED: Scout with a good eye. Must name the best prospect in under three seconds.',
     'FOR SALE: Bench player. Scored 40 last week, on the bench.',
   ];
+  /** The Herald. Football coverage (results, upsets, players, streaks, trades) is written fresh from the league's own
+      data for every finished week, so it always carries the real team and player names and covers weeks this
+      franchise has not played yet. Stored items add the sim side: money, crowds, milestones, wagers, rail. */
   function heraldItems() {
-    const all = LG ? LG.view.news || [] : S.news || [];
-    return all.map((n) => ({ week: n.week, kind: n.kind, weight: n.weight || 4, head: n.head || n.text, body: n.head ? n.body || '' : '' }));
+    const all = LG ? LG.view.news || [] : S.news || [], nameOf = (rid) => (rid === S.rid ? S.name : FT.teamName(L, rid));
+    const out = all.filter((n) => FT.FOOTBALL_KINDS.indexOf(n.kind) < 0).map((n) => ({ week: n.week, kind: n.kind, weight: n.weight || 4, head: n.head || n.text, body: n.head ? n.body || '' : '' }));
+    const key = L.leagueId + ':' + L.syncedAt + ':' + Object.values(L.weeks || {}).filter((wk) => wk.complete).length + ':' + Object.keys(L.players || {}).length + ':' + S.name;
+    if (!heraldItems.cache || heraldItems.cache.k !== key) {
+      const fresh = [];
+      Object.keys(L.weeks || {}).map(Number).filter((w) => w <= (L.lastWeek || 17) && L.weeks[w].complete).forEach((w) => {
+        FT.weekStories(L, w, null, nameOf).concat(FT.tradeNews(L, w)).forEach((n) => fresh.push({ week: w, kind: n.kind, weight: n.weight || 4, head: n.head, body: n.body || '' }));
+      });
+      heraldItems.cache = { k: key, v: fresh };
+    }
+    return out.concat(heraldItems.cache.v);
   }
   function heraldWeeks() { return Array.from(new Set(heraldItems().map((n) => n.week))).filter((w) => w > 0).sort((a, b) => a - b); }
   /** A front-page teaser on the League tab. */
@@ -5786,7 +5821,7 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
     const ads = [0, 1, 2].map((k) => CLASSIFIEDS[(w * 3 + k) % CLASSIFIEDS.length]);
     let h = '<div class="paper" role="document">' +
       '<div class="paper-top"><button class="pnav" data-act="herald" data-v="' + weeks[i - 1] + '"' + (i > 0 ? '' : ' disabled') + ' aria-label="Earlier edition">‹ Earlier</button><button class="pclose" data-act="heraldclose" aria-label="Close the Herald">Close ✕</button><button class="pnav" data-act="herald" data-v="' + weeks[i + 1] + '"' + (i < weeks.length - 1 ? '' : ' disabled') + ' aria-label="Later edition">Later ›</button></div>' +
-      '<header class="mast"><h1>The Daily Herald</h1><div class="dateline"><span>Vol. ' + esc(L2.season) + ' · No. ' + w + '</span><span>' + esc(L2.name) + '</span><span>Week ' + w + ' edition · 25¢</span></div></header>';
+      '<header class="mast"><h1>The Daily Herald</h1><div class="dateline"><span>Vol. ' + esc(L2.season) + ' · No. ' + w + '</span><span>' + esc(L2.name) + '</span><span>Week ' + w + ' edition · 25¢</span></div>' + (L2.source === 'sleeper' ? '' : '<p class="demo-note">This is the demo league: the teams and players are made up. To read about your own league, choose Menu, then Switch league, and connect Sleeper.</p>') + '</header>';
     h += '<div class="paper-grid"><div class="paper-main">';
     if (lead) h += '<article class="lead"><h2>' + esc(lead.head) + '</h2><p class="lede">' + esc(lead.body) + '</p></article>';
     if (second.length) h += '<div class="seconds">' + second.map((n) => '<article><h3>' + esc(n.head) + '</h3><p>' + esc(n.body) + '</p></article>').join('') + '</div>';

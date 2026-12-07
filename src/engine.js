@@ -190,8 +190,8 @@
   }
   /** What a team's trades in `week` did to its star power. Null when it made none.
       net = points-per-game above replacement gained minus given up. Draft picks are ignored. */
-  function tradeImpact(league, week, rid) {
-    const list = (league.trades && league.trades[week]) || [];
+  function tradeImpact(league, week, rid, only) { // only: value one trade by itself (for its headline)
+    const list = only ? [only] : (league.trades && league.trades[week]) || [];
     const got = [], gave = [];
     let net = 0;
     const item = (id) => { const avg = playerAvg(league, id, week); return { id, n: (league.players && league.players[id] && league.players[id].n) || '', avg: Math.round(avg * 10) / 10, v: Math.max(0, avg - REPLACEMENT) }; };
@@ -416,8 +416,9 @@
         const got = Object.keys(tr.adds || {}).filter((id) => tr.adds[id] === rid).map(nm);
         return teamName(league, rid) + (got.length ? ' get ' + got.join(', ') : ' get draft picks');
       });
-      const imp = tr.rosters.map((rid) => ({ rid, t: tradeImpact(league, week, rid) })).filter((x) => x.t).sort((p, q) => q.t.net - p.t.net);
-      const fee = imp.length && imp[0].t.net >= 0.5 ? ' ' + teamName(league, imp[0].rid) + ' pay a $' + Math.round((imp[0].t.net * TRADE_FEE) / 1e3) + 'k transfer fee.' : '';
+      // each headline values its own trade; a team in several trades that week pays one fee for the lot
+      const imp = tr.rosters.map((rid) => ({ rid, t: tradeImpact(league, week, rid, tr) })).filter((x) => x.t).sort((p, q) => q.t.net - p.t.net);
+      const fee = imp.length && imp[0].t.net >= 0.5 ? ' ' + teamName(league, imp[0].rid) + ' gain the star power, worth $' + Math.round((imp[0].t.net * TRADE_FEE) / 1e3) + 'k in transfer fees.' : '';
       const star = imp.length && imp[0].t.net >= 0.5 && imp[0].t.in[0] ? imp[0] : null;
       const head = star ? 'Blockbuster: ' + teamName(league, star.rid) + ' land ' + (star.t.in[0].n || nm(star.t.in[0].id)) : 'Trade: ' + tr.rosters.map((r) => teamName(league, r)).join(' and ') + ' make a deal';
       const body = parts.join('; ') + '.' + fee + (star ? ' ' + pick(['Fans were lining up for new jerseys within the hour.', 'One city is celebrating; the other has questions for its front office.', 'Expect a welcome banner outside the stadium this week.'], week, star.rid) : '');
@@ -442,6 +443,8 @@
   }
   /** Stories for one finished week. reps = {rid: settle() report} for every franchise that settled it.
       Each story: {week, kind, weight, head, body}; the edition leads with the heaviest. */
+  /** Kinds weekStories writes from the fantasy results alone; the page rewrites these from the league's latest data. */
+  const FOOTBALL_KINDS = ['game', 'upset', 'high', 'player', 'stars', 'dud', 'luck', 'low', 'table', 'streak', 'trade'];
   function weekStories(league, week, reps, nameOf) {
     const wk = league.weeks[week];
     if (!wk || !wk.complete) return [];
@@ -476,6 +479,25 @@
     for (const id in wk.teams) (wk.teams[id].starters || []).forEach(([pid, p]) => { if (!star || p > star.p) star = { pid, p, rid: +id }; });
     const pname = star && league.players && league.players[star.pid] && league.players[star.pid].n;
     if (star && star.p >= 25 && pname) add('player', 6, 'Player of the week: ' + pname + ', ' + pts(star.p) + ' points', 'The top individual score in the league, for ' + name(star.rid) + '. ' + pick(['Jersey sales are expected to follow.', 'Expect a bobblehead night in their honour.', 'Rival owners are reportedly drafting trade offers.'], week, star.rid));
+    // more of the week from the real box scores: stars, a dud, hard luck, the low score and the top of the table
+    const pn = (pid) => league.players && league.players[pid] && league.players[pid].n, pos = (pid) => league.players && league.players[pid] && league.players[pid].pos;
+    const starts = [];
+    for (const id in wk.teams) (wk.teams[id].starters || []).forEach(([pid, p]) => starts.push({ pid, p, rid: +id }));
+    const stars = starts.filter((x) => pn(x.pid) && (!star || x.pid !== star.pid)).sort((a, b) => b.p - a.p).slice(0, 3);
+    if (stars.length >= 2) add('stars', 4, 'Also starring: ' + stars.map((x) => pn(x.pid)).join(', '), stars.map((x) => pn(x.pid) + ' ' + pts(x.p) + ' for ' + name(x.rid)).join('; ') + '.');
+    const dud = starts.filter((x) => pn(x.pid) && ['QB', 'RB', 'WR', 'TE'].indexOf(pos(x.pid)) >= 0).sort((a, b) => a.p - b.p)[0];
+    if (dud && dud.p <= 3) add('dud', 3, 'Dud of the week: ' + pn(dud.pid) + ', ' + pts(dud.p) + ' points', 'A starter for ' + name(dud.rid) + '. ' + pick(['The coaching staff would like a word.', 'Fans have started a petition.', 'That roster spot is officially under review.'], week, dud.rid));
+    if (games.length >= 2) {
+      const scores = games.reduce((a, g) => a.concat([g.pw, g.pl]), []).sort((a, b) => a - b), median = (scores[(scores.length - 1) >> 1] + scores[scores.length >> 1]) / 2;
+      const unlucky = games.slice().sort((x, y) => y.pl - x.pl)[0];
+      if (unlucky.pl > median) add('luck', 4, 'Hard luck: ' + name(unlucky.l) + ' score ' + pts(unlucky.pl) + ' and still lose', 'That beats the league\'s middle score of ' + pts(median) + ', but ' + name(unlucky.w) + ' had ' + pts(unlucky.pw) + '.');
+      const low = games.slice().sort((x, y) => x.pl - y.pl)[0];
+      add('low', 2, 'Week\'s low: ' + name(low.l) + ' manage ' + pts(low.pl), 'The lowest score in the league, in a loss to ' + name(low.w) + '.');
+    }
+    if (week < (league.playoffStart || 15)) {
+      const st = standings(league, week), first = Object.keys(st).sort((a, b) => st[a].rank - st[b].rank)[0];
+      if (first && st[first].w + st[first].l + st[first].t > 0) add('table', 3, 'Top of the table: ' + name(+first) + ' at ' + st[first].w + '-' + st[first].l + (st[first].t ? '-' + st[first].t : ''), 'First in the standings after Week ' + week + ', with ' + pts(st[first].pf) + ' points scored.');
+    }
     // streaks
     Object.keys(wk.teams).forEach((id) => {
       const n = streakAt(league, +id, week);
@@ -770,7 +792,7 @@
     key, isStadium, median, standings, teamName, weekResult, newGame, newFranchise, neighbors, nearStadium, onEdge,
     synergy, effects, forecast, value, build, upgrade, demolish, refund, upgradeStadium, settle, aiTurn,
     nextWeek, playWeek, leaderboard, clamp, slot, matchup, bonusTable, opponentOf, tradeImpact, playerAvg, travelers, attachTravel,
-    attachWager, tradeNews, weekStories, streakAt, railReady, buildRail, linked, wagerOpen, offerWagerSolo, proposeRailSolo, railPriceSolo,
+    attachWager, tradeNews, weekStories, FOOTBALL_KINDS, streakAt, railReady, buildRail, linked, wagerOpen, offerWagerSolo, proposeRailSolo, railPriceSolo,
     TRADE_FEE, WAGER_MIN, WAGER_MAX, RAIL_COST, RAIL_LEVEL, RAIL_MAX, RAIL_RATE, MINI, MINI_TRIES, MINI_BOOST, MEDALS, miniMedal, recordMini,
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = FT;
