@@ -633,6 +633,8 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
 .lg-strip small { font: 600 10px var(--mono); color: var(--muted); }
 .lg-card h3 small { float: right; color: var(--gold); letter-spacing: .08em; }
 .lg-days { display: flex; flex-direction: column; gap: 6px; }
+.lg-season { font: 600 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--mint); margin: 8px 0 0; }
+.lg-season:first-child { margin-top: 0; }
 .lg-card .histrow { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px 8px 8px; border: 1px solid var(--line); background: var(--ink); clip-path: var(--cut); }
 .lg-card .histrow:hover { border-color: var(--edge); background: #121b16; }
 .lg-card .histrow > i { display: grid; place-items: center; height: 40px; font: 900 22px/1 var(--display); font-style: normal; color: #0f1412; background: var(--muted); clip-path: var(--cut-s); }

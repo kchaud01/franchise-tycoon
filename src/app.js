@@ -348,11 +348,22 @@
   function viewLedger() {
     const got = FT.BADGES.filter((b) => S.badges[b.id]).length;
     const badges = FT.BADGES.map((b) => '<li class="' + (S.badges[b.id] ? 'got' : '') + '"><i>' + (S.badges[b.id] ? '★' : '○') + '</i><b>' + b.name + '</b><span>' + money(b.reward) + '</span></li>').join('');
-    const nets = S.history.map((rep) => rep.net), total = nets.reduce((t, n) => t + n, 0);
-    const best = nets.length ? S.history.reduce((m, rep) => (rep.net > m.net ? rep : m), S.history[0]) : null;
-    const hist = S.history.slice().reverse().map((rep, i) => {
-      const r = rep.r, res = r.bye ? 'bye' : r.win ? 'w' : r.tie ? 't' : 'l';
-      return '<button class="histrow ' + res + '" data-act="report" data-v="' + (S.history.length - 1 - i) + '"><i>' + (r.bye ? 'BYE' : res.toUpperCase()) + '</i>' +
+    // This season's game days drive the strip and the chart; the list holds every season,
+    // newest season first and the latest week first within it (weeks restart at 1 each season).
+    const cur = S.history.filter((rep) => String(rep.r.season) === String(L.season));
+    const nets = cur.map((rep) => rep.net), total = nets.reduce((t, n) => t + n, 0);
+    const best = nets.length ? cur.reduce((m, rep) => (rep.net > m.net ? rep : m), cur[0]) : null;
+    const order = S.history.map((rep, i) => i).sort((a, b) => {
+      const ra = S.history[a].r, rb = S.history[b].r;
+      return (+rb.season || 0) - (+ra.season || 0) || rb.week - ra.week || b - a;
+    });
+    const seasons = new Set(S.history.map((rep) => String(rep.r.season))).size;
+    let lastSeason = null;
+    const hist = order.map((idx) => {
+      const rep = S.history[idx], r = rep.r, res = r.bye ? 'bye' : r.win ? 'w' : r.tie ? 't' : 'l';
+      const head = seasons > 1 && String(r.season) !== lastSeason ? '<div class="lg-season">' + esc(String(r.season)) + ' season</div>' : '';
+      lastSeason = String(r.season);
+      return head + '<button class="histrow ' + res + '" data-act="report" data-v="' + idx + '"><i>' + (r.bye ? 'BYE' : res.toUpperCase()) + '</i>' +
         '<span><small>Wk ' + r.week + (r.playoff ? ' · Playoffs' : '') + (r.bye ? '' : ' · ' + (r.home ? 'Home' : 'Away') + (r.night ? ' · Night' : '')) + (rep.sellout ? ' · Sellout' : '') + '</small>' +
         '<b>' + (r.bye ? 'Bye week' : r.pts.toFixed(1) + '–' + r.oppPts.toFixed(1)) + '</b><span>' + (r.bye ? '' : (r.home ? 'vs ' : 'at ') + esc(r.oppName)) + '</span></span>' +
         '<em class="' + (rep.net < 0 ? 'bad' : '') + '">' + (rep.net >= 0 ? '+' : '') + money(rep.net) + '</em></button>';
@@ -360,7 +371,7 @@
     return '<div class="lg-hero"><div class="lg-kicker">' + esc(S.name) + ' · ' + esc(L.season) + '</div><div class="lg-word">Season <span>Ledger</span></div>' +
       '<div class="lg-strip"><div><span>Record</span><b>' + S.wins + '-' + S.losses + '</b></div><div><span>Season net</span><b class="' + (total < 0 ? 'bad' : 'good') + '">' + money(total) + '</b></div>' +
       '<div><span>Best week</span><b>' + (best ? money(best.net) : '–') + '</b>' + (best ? '<small>Wk ' + best.r.week + '</small>' : '') + '</div><div><span>Sellouts</span><b>' + (S.sellouts || 0) + '</b></div></div></div>' +
-      (S.history.length > 1 ? '<div class="card lg-card"><h3>Weekly net</h3><div class="st-spark" aria-label="Weekly net">' + (() => { const mx = Math.max(1, ...nets.map(Math.abs)); return S.history.map((rep) => '<i class="' + (rep.net < 0 ? 'neg' : '') + '" style="height:' + Math.max(4, (Math.abs(rep.net) / mx) * 100) + '%" title="Week ' + rep.r.week + ': ' + money(rep.net) + '"></i>').join(''); })() + '</div><p class="fine">Week ' + S.history[0].r.week + ' to ' + S.history[S.history.length - 1].r.week + '. Tap a game day below for the full report.</p></div>' : '') +
+      (cur.length > 1 ? '<div class="card lg-card"><h3>Weekly net</h3><div class="st-spark" aria-label="Weekly net">' + (() => { const mx = Math.max(1, ...nets.map(Math.abs)); return cur.map((rep) => '<i class="' + (rep.net < 0 ? 'neg' : '') + '" style="height:' + Math.max(4, (Math.abs(rep.net) / mx) * 100) + '%" title="Week ' + rep.r.week + ': ' + money(rep.net) + '"></i>').join(''); })() + '</div><p class="fine">Week ' + cur[0].r.week + ' to ' + cur[cur.length - 1].r.week + '. Tap a game day below for the full report.</p></div>' : '') +
       '<div class="card lg-card"><h3>Game days</h3>' + (hist ? '<div class="lg-days">' + hist + '</div>' : '<p class="fine">Nothing played yet. Your first game day is on This Week.</p>') + '</div>' +
       '<div class="card lg-card"><h3>Milestones <small>' + got + ' of ' + FT.BADGES.length + '</small></h3><ul class="badges">' + badges + '</ul></div>';
   }
