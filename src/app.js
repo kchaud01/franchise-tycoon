@@ -174,7 +174,9 @@
   /** Game Day: this week's game, and the Season Ledger of every game day played. */
   function viewGameDay() {
     const subs = [['week', 'This Week'], ['ledger', 'Season Ledger']];
-    return '<div class="st-inline g-game"><nav class="st-tabs" role="tablist" aria-label="Game Day">' + subs.map(([k, t]) => '<button role="tab" aria-selected="' + (gameSub === k) + '" class="' + (gameSub === k ? 'on' : '') + '" data-act="gamesub" data-v="' + k + '">' + t + '</button>').join('') + '</nav>' +
+    // solo demo: the teams are made up, so say so and offer the real league up front
+    const demo = !LG && L.source === 'demo' ? '<div class="demo-bar"><p><b>Demo league.</b> These teams and scores are made up. Connect Sleeper to play on your real league\'s scores, teams and records. Your city and cash come with you.</p><button class="btn primary" data-act="switchleague">Connect my Sleeper league</button></div>' : '';
+    return '<div class="st-inline g-game">' + demo + '<nav class="st-tabs" role="tablist" aria-label="Game Day">' + subs.map(([k, t]) => '<button role="tab" aria-selected="' + (gameSub === k) + '" class="' + (gameSub === k ? 'on' : '') + '" data-act="gamesub" data-v="' + k + '">' + t + '</button>').join('') + '</nav>' +
       (gameSub === 'ledger' ? viewLedger() : viewGame()) + '</div>';
   }
   function viewGame() {
@@ -1015,7 +1017,13 @@
   begin = function (league, connection) {
     if (setup.keep && S) {
       setup.keep = false;
-      const old = S; L = league; conn = connection;
+      const old = S, was = L; L = league; conn = connection;
+      // A different league (or season) brings its own schedule: the city, cash and milestones come along,
+      // but games played elsewhere do not, or their week numbers would block the same weeks here.
+      if (!was || was.leagueId !== L.leagueId || String(was.season) !== String(L.season) || was.source !== L.source) {
+        S.played = {}; S.history = []; S.news = []; S.wagers = {};
+        S.wins = S.losses = 0; S.streak = 0;
+      }
       S.rid = L.myRosterId; S.color = setup.color || S.color;
       const rivals = {};
       L.teams.forEach((t, i) => { if (t.rosterId !== S.rid) rivals[t.rosterId] = old.rivals[t.rosterId] || Object.values(old.rivals)[i] || FT.newFranchise(t.rosterId); });
