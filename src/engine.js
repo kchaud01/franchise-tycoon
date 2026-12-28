@@ -530,7 +530,7 @@
     suites: { game: 'stack', name: 'Sky Suite Stacker', unit: 'floors', tiers: [6, 10, 15], how: 'Tap to drop each floor. Anything hanging over the edge is cut off, and a miss ends the build.' },
     media: { game: 'signal', name: 'Signal Lock', unit: '% locked', tiers: [40, 58, 74], how: 'Hold to raise the needle, let go to drop it. Keep it inside the moving band for 20 seconds.' },
     fanzone: { game: 'kick', name: 'Field Goal Frenzy', unit: 'of 5', tiers: [2, 3, 5], how: 'Tap once to set your aim, again to set power. The green zone already allows for the wind. Five kicks, each one narrower.' },
-    medical: { game: 'dash', name: 'Combine Dash', unit: 'seconds', lower: true, tiers: [10, 7.5, 6], how: 'Alternate left and right taps (or arrow keys) to run 40 yards. Hitting the same side twice makes you stumble.' },
+    medical: { game: 'reads', name: 'Pocket Read', unit: 'points', tiers: [260, 330, 400], how: 'Check the safeties, then snap. Tap a receiver as he makes his cut (the ring on his route lights up), then pick a bullet, or a lob to drop it over a defender. Beat the rush. Five plays, up to 100 points each. Keys: Space snaps, 1–4 throw, ← bullet, → lob.' },
     scouting: { game: 'scout', name: "Scout's Eye", unit: 'of 10', tiers: [5, 7, 9], how: 'Three prospects with three ratings each. Tap the one with the best total before the clock runs out. Ten rounds, each faster.' },
   };
   const MINI_TRIES = 3;

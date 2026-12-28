@@ -103,27 +103,212 @@
       return g;
     },
 
-    // ---- Performance Center: alternate left and right for 40 yards -----------------------------
-    dash(env) {
-      const g = { done: false, score: 0, t: 0, yd: 0, last: null, stun: 0, started: false };
-      g.update = (dt) => { if (!g.started) return; g.t += dt; g.stun = Math.max(0, g.stun - dt); if (g.t >= 20) { g.done = true; g.score = 20; } };
-      g.key = (k) => {
-        if (g.done) return; g.started = true; if (g.stun > 0) return;
-        if (k === g.last) g.stun = 0.3; else { g.yd++; g.last = k; if (g.yd >= 40) { g.done = true; g.score = Math.round(g.t * 100) / 100; } }
+    // ---- Performance Center: read the coverage, throw on the break, beat the rush --------------
+    reads(env) {
+      const SP = 78, LOS = 300, QB = { x: 180, y: 340 }, YD = 8, REACT = 0.3, MAN_SP = 80, ZONE_SP = 70, DEEP_SP = 64, HIT = 9;
+      const START_X = [34, 102, 258, 326], IN = [1, 1, -1, -1];
+      // route steps [dx, dy]: dx > 0 runs toward the middle, dy < 0 runs upfield. The first step ends at the break.
+      const ROUTES = {
+        slant: { pts: [[0, -40], [110, -150]] }, flat: { pts: [[-50, -14], [-150, -20]] },
+        hitch: { pts: [[0, -56], [6, -46]], stop: true }, out: { pts: [[0, -96], [-110, -96]] },
+        dig: { pts: [[0, -112], [170, -112]] }, curl: { pts: [[0, -104], [10, -90]], stop: true },
+        post: { pts: [[0, -120], [90, -250]] }, corner: { pts: [[0, -110], [-90, -210]] }, go: { pts: [[0, -120], [0, -320]] },
       };
-      g.down = (x) => g.key(x < W / 2 ? 'L' : 'R'); g.up = () => {};
+      const PLAYS = [
+        ['Slant-Flat', ['slant', 'flat', 'flat', 'slant']], ['Smash', ['hitch', 'corner', 'corner', 'hitch']],
+        ['Four Verticals', ['go', 'go', 'go', 'go']], ['Curl-Flat', ['curl', 'flat', 'flat', 'curl']],
+        ['Post-Out', ['post', 'out', 'out', 'post']], ['Dagger', ['go', 'dig', 'go', 'curl']],
+      ];
+      const COV = {
+        c0: { name: 'Cover 0', shell: 'No deep safety, everyone pressed', note: 'Cover 0: man to man, nobody deep, and everybody rushes. Throw to the first man who breaks, and throw it now.' },
+        c1: { name: 'Cover 1', shell: 'One deep safety, corners pressed', note: 'Cover 1: man to man with one safety deep. Routes that cut away from the defender win; the deep middle is his.' },
+        c2: { name: 'Cover 2', shell: 'Two deep safeties, corners squatting', note: 'Cover 2: two safeties split the deep field and the corners sit in the flats. Attack the hole behind the corner, or the seam between the safeties.' },
+        c3: { name: 'Cover 3', shell: 'One deep safety, corners off', note: 'Cover 3: three deep, four underneath. The deep thirds are crowded, so take the flat, the out or the curl.' },
+        c4: { name: 'Cover 4', shell: 'Two deep safeties, corners off', note: 'Cover 4: four defenders deep. Everything short is soft: hitches, curls, flats and outs.' },
+      };
+      const clampX = (x) => clamp(x, 12, W - 12);
+      function makePath(i, name) {
+        const r = ROUTES[name], s = { x: START_X[i], y: LOS }, pts = [s];
+        r.pts.forEach(([dx, dy]) => pts.push({ x: clampX(s.x + dx * IN[i]), y: Math.max(24, s.y + dy) }));
+        const segs = []; let tot = 0;
+        for (let k = 1; k < pts.length; k++) { const len = Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y); segs.push({ a: pts[k - 1], b: pts[k], len, at: tot }); tot += len; }
+        return { name, pts, segs, tot, stop: !!r.stop, brk: segs[0].len };
+      }
+      function at(p, t) {
+        let d = Math.max(0, t) * SP;
+        for (const sg of p.segs) if (d <= sg.at + sg.len) { const f = (d - sg.at) / sg.len; return { x: sg.a.x + (sg.b.x - sg.a.x) * f, y: sg.a.y + (sg.b.y - sg.a.y) * f }; }
+        const l = p.segs[p.segs.length - 1]; if (p.stop) return { x: l.b.x, y: l.b.y };
+        const over = d - p.tot, ux = (l.b.x - l.a.x) / l.len, uy = (l.b.y - l.a.y) / l.len;
+        return { x: clampX(l.b.x + ux * over), y: Math.max(20, l.b.y + uy * over) };
+      }
+      function makeDefs(cov) {
+        const man = (i, y) => ({ man: i, x: START_X[i] + IN[i] * 6, y });
+        const zone = (sx, sy, lx, ly, r) => ({ x: sx, y: sy, lm: { x: lx, y: ly }, r });
+        if (cov === 'c0') return [0, 1, 2, 3].map((i) => man(i, i % 3 ? 276 : 284));
+        if (cov === 'c1') return [0, 1, 2, 3].map((i) => man(i, i % 3 ? 276 : 284)).concat([zone(180, 150, 180, 90, 150)]);
+        if (cov === 'c2') return [zone(38, 282, 44, 236, 70), zone(322, 282, 316, 236, 70), zone(110, 160, 96, 96, 110), zone(250, 160, 264, 96, 110), zone(140, 262, 128, 222, 60), zone(220, 262, 232, 222, 60)];
+        if (cov === 'c3') return [zone(34, 232, 44, 110, 90), zone(326, 232, 316, 110, 90), zone(180, 150, 180, 90, 100), zone(96, 262, 84, 236, 70), zone(264, 262, 276, 236, 70), zone(180, 262, 180, 226, 60)];
+        return [zone(34, 232, 48, 130, 90), zone(326, 232, 312, 130, 90), zone(140, 170, 136, 120, 80), zone(220, 170, 224, 120, 80), zone(112, 262, 112, 234, 60), zone(248, 262, 248, 234, 60)];
+      }
+      function stepDefs(paths, defs, t, dt) {
+        defs.forEach((d) => {
+          let tx, ty, sp;
+          if (d.man != null) { // trail the receiver by a beat: they read his last move, so a cut opens a window
+            const p = at(paths[d.man], t - REACT), q = at(paths[d.man], t - REACT - 0.05);
+            tx = p.x + ((p.x - q.x) / 0.05) * REACT * 0.5; ty = p.y + ((p.y - q.y) / 0.05) * REACT * 0.5; sp = MAN_SP;
+          } else { // zone: drop to the landmark, then shade the nearest receiver who enters it
+            let best = null, bd = 1e9;
+            const deep = d.lm.y < 150; // deep zones stay on top: they take only receivers who are getting past them
+            paths.forEach((p) => { const r = at(p, t); if (r.y > LOS - 8 || (deep && r.y > d.lm.y + 70) || Math.hypot(r.x - d.lm.x, r.y - d.lm.y) > d.r * 1.15) return; const dd = Math.hypot(r.x - d.x, r.y - d.y); if (dd < bd) { bd = dd; best = r; } });
+            tx = d.lm.x; ty = d.lm.y; sp = deep ? DEEP_SP : ZONE_SP;
+            if (best) { const vx = best.x - d.lm.x, vy = best.y - d.lm.y, l = Math.hypot(vx, vy), k = l > d.r ? d.r / l : 1; tx = d.lm.x + vx * k; ty = d.lm.y + vy * k; }
+          }
+          const dx = tx - d.x, dy = ty - d.y, l = Math.hypot(dx, dy), m = sp * dt;
+          if (l <= m) { d.x = tx; d.y = ty; } else { d.x += (dx / l) * m; d.y += (dy / l) * m; }
+        });
+      }
+      /** Play the throw out at a fixed step: where it is caught, how open he is, and whether it is picked. */
+      function flight(paths, defs0, i, ball, t0) {
+        const sp = ball === 'lob' ? 200 : 310; let P = at(paths[i], t0), tf = 0;
+        for (let k = 0; k < 6; k++) { tf = Math.hypot(P.x - QB.x, P.y - QB.y) / sp; P = at(paths[i], t0 + tf); }
+        const defs = defs0.map((d) => Object.assign({}, d)), frames = [], h = 1 / 120, n = Math.max(1, Math.ceil(tf / h));
+        let int = false;
+        for (let s = 1; s <= n; s++) {
+          stepDefs(paths, defs, t0 + (s * tf) / n, tf / n); frames.push(defs.map((d) => [d.x, d.y]));
+          const f = s / n, bx = QB.x + (P.x - QB.x) * f, by = QB.y + (P.y - QB.y) * f;
+          const live = ball === 'lob' ? f > 0.86 && f < 0.97 : f > 0.12 && f < 0.92; // a bullet can be jumped on the way, a lob only as it comes down
+          if (live && defs.some((d) => Math.hypot(d.x - bx, d.y - by) < HIT)) int = true;
+        }
+        const sep = Math.min(...defs.map((d) => Math.hypot(d.x - P.x, d.y - P.y)));
+        return { P, tf, frames, int, sep, ball, i };
+      }
+      const value = (o) => (o.int ? -100 : o.sep < 10 ? 0 : o.sep);
+
+      const plays = [], covs = ['c0', 'c1', 'c1', 'c2', 'c2', 'c3', 'c3', 'c4'];
+      for (let n = 0; n < 5; n++) {
+        const pl = PLAYS[Math.floor(env.rnd() * PLAYS.length)], cov = covs[Math.floor(env.rnd() * covs.length)];
+        plays.push({ name: pl[0], routes: pl[1], cov, blitz: cov === 'c0' || (cov === 'c1' && env.rnd() < 0.35), togo: 2 + Math.floor(env.rnd() * 9), spot: 20 + Math.floor(env.rnd() * 26) });
+      }
+      const g = { done: false, score: 0, n: -1, phase: 'pre', t: 0, digits: true, plays, res: null, air: null, pick: -1, hold: 0 };
+      function setup() {
+        g.n++; const pl = plays[g.n];
+        g.play = pl; g.paths = pl.routes.map((r, i) => makePath(i, r)); g.breakT = g.paths.map((p) => p.brk / SP);
+        g.defs = makeDefs(pl.cov); g.clock = pl.blitz ? (pl.cov === 'c0' ? 1.8 : 2.1) : 2.9;
+        g.fd = LOS - pl.togo * YD; g.phase = 'pre'; g.t = 0; g.pick = -1; g.air = null; g.res = null;
+      }
+      setup();
+      g.rpos = (t, i) => at(g.paths[i], t);
+      g.sim = (i, ball) => flight(g.paths, g.defs, i, ball, g.t);
+      function result(msg, parts, note) {
+        const total = parts ? parts.read + parts.timing + parts.ball + parts.gain : 0;
+        g.score += total; g.res = { msg, parts, total, note }; g.phase = 'show'; g.hold = 0;
+      }
+      function release(ball) {
+        const i = g.pick, mine = g.sim(i, ball), other = g.sim(i, ball === 'lob' ? 'bullet' : 'lob');
+        const off = Math.abs(g.t - g.breakT[i]);
+        const parts = {
+          read: Math.round(clamp((mine.sep - 10) / 16, 0, 1) * 40),
+          timing: off <= 0.12 ? 25 : Math.round(25 * Math.max(0, 1 - (off - 0.12) / 0.5)),
+          ball: value(mine) >= value(other) - 3 ? 15 : 0,
+          gain: !mine.int && mine.sep >= 10 ? (mine.P.y <= g.fd ? 20 : 10) : 0,
+        };
+        g.air = Object.assign(mine, { t0: g.t, s: 0, parts }); g.phase = 'air';
+      }
+      g.update = (dt) => {
+        if (g.done) return;
+        if (g.phase === 'live') {
+          g.t += dt; stepDefs(g.paths, g.defs, g.t, dt);
+          if (g.t >= g.clock) result('SACKED', null, 'Held it too long. ' + COV[g.play.cov].note);
+        } else if (g.phase === 'air') {
+          const a = g.air; a.s += dt; g.t = a.t0 + Math.min(a.s, a.tf);
+          const fr = a.frames[Math.min(a.frames.length - 1, Math.floor((a.s / a.tf) * a.frames.length))]; fr.forEach((p, k) => { g.defs[k].x = p[0]; g.defs[k].y = p[1]; });
+          if (a.s >= a.tf) {
+            const p = a.parts, note = COV[g.play.cov].note;
+            if (a.int) result('PICKED OFF', null, note);
+            else if (a.sep < 10) result('BROKEN UP', Object.assign({}, p, { read: 0 }), note);
+            else result(a.P.y <= g.fd ? 'FIRST DOWN' : 'COMPLETE', p, note);
+          }
+        } else if (g.phase === 'show') {
+          g.hold += dt;
+          if (g.hold > 2.6) { if (g.n >= 4) g.done = true; else setup(); }
+        }
+      };
+      g.key = (k) => {
+        if (g.done) return;
+        if (g.phase === 'live' && k >= '1' && k <= '4') { g.pick = +k - 1; g.phase = 'ball'; }
+        else if (g.phase === 'ball' && (k === 'L' || k === 'R')) release(k === 'L' ? 'bullet' : 'lob');
+      };
+      g.down = (x, y) => {
+        if (g.done) return;
+        if (g.phase === 'pre') { g.phase = 'live'; return; }
+        if (g.phase === 'show') { if (g.hold > 0.6) g.hold = 99; return; }
+        if (g.phase === 'ball') return release(x < W / 2 ? 'bullet' : 'lob');
+        if (g.phase !== 'live') return;
+        let best = -1, bd = 28;
+        g.paths.forEach((p, i) => { const r = at(p, g.t), d = Math.hypot(r.x - x, r.y - y); if (d < bd) { bd = d; best = i; } });
+        if (best >= 0) { g.pick = best; g.phase = 'ball'; }
+      };
+      g.up = () => {};
+
+      function wrap(c, s, x, y, maxW, lh, size, col) {
+        c.font = '600 ' + size + 'px ' + FONT; const words = s.split(' '); let line = '', yy = y;
+        words.forEach((w) => { const tst = line ? line + ' ' + w : w; if (c.measureText(tst).width > maxW && line) { txt(c, line, x, yy, size, col); line = w; yy += lh; } else line = tst; });
+        if (line) txt(c, line, x, yy, size, col);
+      }
       g.draw = (c) => {
+        const pl = g.play, live = g.phase === 'live' || g.phase === 'ball' || g.phase === 'air';
         c.fillStyle = '#2f7a4a'; c.fillRect(0, 0, W, H);
-        txt(c, g.t.toFixed(2) + 's', W / 2, 44, 40, GOLD); txt(c, g.yd + ' / 40 YARDS', W / 2, 82, 16, TEXT);
-        rect(c, 24, 130, 312, 70, '#b5483c', 8);
-        c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1;
-        for (let i = 0; i <= 4; i++) { const x = 44 + i * 68; c.beginPath(); c.moveTo(x, 130); c.lineTo(x, 200); c.stroke(); txt(c, String(i * 10), x, 214, 12, TEXT); }
-        const rx = 44 + (g.yd / 40) * 272, bob = g.yd % 2 ? -3 : 0;
-        c.fillStyle = env.color; c.fillRect(rx - 5, 154 + bob, 10, 16); c.fillStyle = '#f1c9a5'; c.beginPath(); c.arc(rx, 148 + bob, 5.5, 0, 7); c.fill();
-        c.fillStyle = '#22282f'; c.fillRect(rx - 5, 170 + bob, 4, g.yd % 2 ? 9 : 5); c.fillRect(rx + 1, 170 + bob, 4, g.yd % 2 ? 5 : 9);
-        const want = g.last === 'L' ? 'R' : g.last === 'R' ? 'L' : null;
-        [['L', 20], ['R', 190]].forEach(([k, x]) => { rect(c, x, 250, 150, 150, g.stun > 0 ? '#5a2a2a' : want === k || !want ? env.color : '#1e2a3b', 14); txt(c, k === 'L' ? 'LEFT' : 'RIGHT', x + 75, 325, 30, '#fff'); });
-        txt(c, g.stun > 0 ? 'STUMBLE!' : g.started ? '' : 'TAP LEFT, THEN RIGHT, TO START', W / 2, 422, 15, g.stun > 0 ? BAD : MUTED);
+        for (let y = LOS; y > 0; y -= 5 * YD) { c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(0, y - 1, W, 2); }
+        for (let y = LOS; y > 0; y -= YD) { c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(128, y, 6, 1); c.fillRect(226, y, 6, 1); }
+        c.fillStyle = '#4f9dff'; c.fillRect(0, LOS - 1, W, 3); c.fillStyle = GOLD; c.fillRect(0, g.fd - 1, W, 3);
+        // routes and the break rings that light up on time
+        g.paths.forEach((p, i) => {
+          c.strokeStyle = 'rgba(255,255,255,' + (g.phase === 'pre' ? 0.55 : 0.25) + ')'; c.lineWidth = 2; c.setLineDash([5, 5]);
+          c.beginPath(); p.pts.forEach((q, k) => (k ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y))); c.stroke(); c.setLineDash([]);
+          const b = p.pts[1], on = live && Math.abs(g.t - g.breakT[i]) <= 0.12;
+          c.strokeStyle = on ? GOLD : 'rgba(255,255,255,.8)'; c.lineWidth = on ? 3 : 1.5; c.beginPath(); c.arc(b.x, b.y, on ? 11 : 8, 0, 7); c.stroke();
+          if (on) { c.fillStyle = 'rgba(255,214,133,.3)'; c.fill(); }
+        });
+        // line and rush
+        const prog = g.phase === 'pre' ? 0 : clamp(g.t / g.clock, 0, 1);
+        for (let k = 0; k < 5; k++) rect(c, 140 + k * 17 - 6, 304 + prog * 6, 12, 10, '#c9d2dc', 3);
+        for (let k = 0; k < (pl.blitz ? 6 : 4); k++) { const sx = 130 + k * (pl.blitz ? 20 : 33), f = prog * 0.8; rect(c, sx + (QB.x - sx) * f - 6, 286 + (QB.y - 18 - 286) * f, 12, 10, '#1b2433', 3); }
+        // QB and the pocket clock
+        c.fillStyle = env.color; c.beginPath(); c.arc(QB.x, QB.y, 8, 0, 7); c.fill();
+        if (g.phase !== 'show') {
+          const left = 1 - prog; c.strokeStyle = left > 0.5 ? GOOD : left > 0.25 ? GOLD : BAD; c.lineWidth = 4;
+          c.beginPath(); c.arc(QB.x, QB.y, 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); c.stroke();
+        }
+        // receivers and defenders
+        g.paths.forEach((p, i) => {
+          const r = at(p, g.phase === 'pre' ? 0 : g.t);
+          c.fillStyle = env.color; c.strokeStyle = i === g.pick ? GOLD : '#fff'; c.lineWidth = 2;
+          c.beginPath(); c.arc(r.x, r.y, 10, 0, 7); c.fill(); c.stroke(); txt(c, String(i + 1), r.x, r.y + 1, 13, '#fff');
+        });
+        g.defs.forEach((d) => { c.fillStyle = '#1b2433'; c.strokeStyle = '#e8edf3'; c.lineWidth = 1.5; c.beginPath(); c.arc(d.x, d.y, 8, 0, 7); c.fill(); c.stroke(); });
+        // the ball
+        if (g.phase === 'air' || (g.phase === 'show' && g.air)) {
+          const a = g.air, f = clamp(a.s / a.tf, 0, 1), bx = QB.x + (a.P.x - QB.x) * f, by = QB.y + (a.P.y - QB.y) * f, lift = Math.sin(Math.PI * f) * (a.ball === 'lob' ? 42 : 8);
+          c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(bx, by, 5, 3, 0, 0, 7); c.fill();
+          c.fillStyle = '#8a5530'; c.beginPath(); c.ellipse(bx, by - lift, 4, 6.5, Math.atan2(a.P.x - QB.x, QB.y - a.P.y), 0, 7); c.fill();
+        }
+        // scoreboard
+        rect(c, 0, 0, W, 30, 'rgba(15,22,34,.85)');
+        const dn = ['1ST', '2ND', '3RD', '4TH'][g.n % 4];
+        txt(c, 'PLAY ' + (g.n + 1) + '/5', 12, 15, 14, TEXT, 'left'); txt(c, dn + ' & ' + pl.togo + ' · THEIR ' + pl.spot, W / 2, 15, 14, GOLD); txt(c, 'SCORE ' + g.score, W - 12, 15, 14, TEXT, 'right');
+        // bottom panel
+        rect(c, 0, 386, W, 54, 'rgba(15,22,34,.85)');
+        if (g.phase === 'pre') { txt(c, pl.name.toUpperCase() + ' · ' + COV[pl.cov].shell.toUpperCase(), W / 2, 402, 13, TEXT); txt(c, 'TAP OR SPACE TO SNAP', W / 2, 424, 15, GOLD); }
+        else if (g.phase === 'live') txt(c, pl.blitz && g.t < 0.9 ? 'BLITZ! GET IT OUT' : 'TAP A RECEIVER (1–4) ON HIS BREAK', W / 2, 413, 15, pl.blitz && g.t < 0.9 ? BAD : MUTED);
+        else if (g.phase === 'ball') { rect(c, 10, 392, 166, 42, '#2b6fd6', 8); rect(c, 184, 392, 166, 42, '#b8742a', 8); txt(c, '← BULLET', 93, 413, 18, '#fff'); txt(c, 'LOB →', 267, 413, 18, '#fff'); }
+        if (g.phase === 'show' && g.res) {
+          const r = g.res, good = r.parts && r.msg !== 'BROKEN UP';
+          rect(c, 20, 110, W - 40, 140, 'rgba(15,22,34,.92)', 12);
+          txt(c, r.msg + (r.total ? '  +' + r.total : ''), W / 2, 138, 28, good ? GOOD : BAD);
+          if (r.parts) txt(c, 'READ ' + r.parts.read + ' · TIMING ' + r.parts.timing + ' · BALL ' + r.parts.ball + ' · GAIN ' + r.parts.gain, W / 2, 166, 13, TEXT);
+          wrap(c, r.note, W / 2, 194, W - 72, 17, 13, MUTED);
+          txt(c, g.n >= 4 ? 'FINAL ' + g.score + ' OF 500' : 'TAP FOR THE NEXT PLAY', W / 2, 413, 15, GOLD);
+        }
       };
       return g;
     },
@@ -347,6 +532,8 @@
     const kd = (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); return close(); }
       if (!playing || keys[e.code]) return;
+      if (g.digits && /^Digit[1-4]$/.test(e.code)) { e.preventDefault(); keys[e.code] = 1; return g.key(e.code.slice(5)); }
+      if (g.digits && e.code === 'KeyB') { e.preventDefault(); return g.key('L'); }
       const k = e.code === 'ArrowLeft' || e.code === 'KeyA' ? 'L' : e.code === 'ArrowRight' || e.code === 'KeyL' || e.code === 'KeyD' ? 'R' : e.code === 'Space' ? 'S' : null;
       if (!k) return; e.preventDefault(); keys[e.code] = 1;
       if (k === 'S') g.down(W / 2, H / 2); else g.key(k);
