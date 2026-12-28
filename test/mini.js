@@ -27,13 +27,11 @@ const bots = {
   stack(g) { const p = g.floors[g.floors.length - 1]; if (Math.abs(g.cur.x - p.x) < 3) g.down(); },
   signal(g) { if (g.y < g.by) g.down(); else g.up(); },
   kick(g) { if (g.phase === 'aim' && Math.abs(g.a + g.wind * 0.3) < 0.05) g.down(); else if (g.phase === 'power' && g.p > 0.6 && g.p < 0.85) g.down(); },
-  reads(g) { // snap, then throw to whoever is open on his break; if nobody is, take the best look before the sack
+  reads(g) { // snap, then make the right read on his break
     if (g.phase === 'pre') return g.down(180, 200);
-    if (g.phase !== 'live') return;
-    const late = g.t > g.clock - 0.1; let best = null;
-    for (let i = 0; i < 4; i++) if (late || Math.abs(g.t - g.breakT[i]) <= 0.1) for (const b of ['bullet', 'lob']) { const o = g.sim(i, b), v = o.int ? -1 : o.sep; if (!best || v > best.v) best = { i, b, v }; }
-    if (best && (best.v >= 26 || late)) { g.key(String(best.i + 1)); g.key(best.b === 'bullet' ? 'L' : 'R'); }
+    if (g.phase === 'live' && g.best && g.t >= g.breakT[g.best.i]) { g.key(String(g.best.i + 1)); g.key(g.best.ball === 'bullet' ? 'L' : 'R'); }
   },
+
   scout(g, n) { if (g.phase === 'show' && g.t > 0.5) g.down(12 + g.best * 112 + 56, 200); },
 };
 for (const type of FT.TYPES) {
@@ -49,7 +47,7 @@ assert.strictEqual(FT.recordMini(S, 'concessions', 99).counted, false, 'no build
 FT.build(S, '0-1', 'concessions');
 const base = FT.effects(S).perCap;
 assert.deepStrictEqual([FT.miniMedal('concessions', 7), FT.miniMedal('concessions', 8), FT.miniMedal('concessions', 14), FT.miniMedal('concessions', 50)], [0, 1, 2, 3]);
-assert.deepStrictEqual([FT.miniMedal('medical', 259), FT.miniMedal('medical', 260), FT.miniMedal('medical', 400)], [0, 1, 3], 'Pocket Read medals');
+assert.deepStrictEqual([FT.miniMedal('medical', 239), FT.miniMedal('medical', 240), FT.miniMedal('medical', 370)], [0, 1, 3], 'Pocket Read medals');
 assert.strictEqual(FT.recordMini(S, 'concessions', 14).boost, 0.07);
 assert.strictEqual(FT.recordMini(S, 'concessions', 2).boost, 0.07, 'a worse try never lowers the medal');
 assert.strictEqual(FT.recordMini(S, 'concessions', 30).boost, 0.1);
