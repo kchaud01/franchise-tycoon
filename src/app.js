@@ -236,6 +236,7 @@
   }
   function miniCard(type) {
     const g = FT.MINI[type], m = miniState(type), left = FT.MINI_TRIES - m.tries, t = g.tiers;
+    if (!FT.miniUnlocked(S.grid, type)) return '<div class="card minicard locked"><div class="kicker">Mini-game · locked</div><h3 class="minih">' + esc(g.name) + '</h3><p class="fine">' + esc(g.how) + '</p><p class="fine"><b>Unlocks with the first upgrade.</b> Take this ' + esc(FT.BUILDINGS[type].name) + ' to level ' + FT.MINI_LEVEL + ' to play.</p></div>';
     return '<div class="card minicard"><div class="kicker">Mini-game</div><h3 class="minih">' + esc(g.name) + (m.medal ? ' <i class="medal ' + MEDAL_CLASS[m.medal] + '">' + FT.MEDALS[m.medal] + '</i>' : '') + '</h3><p class="fine">' + esc(g.how) + '</p>' +
       '<p class="fine">Bronze ' + t[0] + ', silver ' + t[1] + ', gold ' + t[2] + ' ' + g.unit + (g.lower ? ' or faster' : '') + '. ' + (miniOn() ? 'A medal lifts this building by 4%, 7% or 10% for the next game day.' : 'Your commissioner has medals set to bragging rights only.') + '</p>' +
       '<button class="btn ' + (left > 0 && miniOpen() ? 'primary' : 'ghost') + ' wide" data-act="mini" data-v="' + type + '">' + (left > 0 && miniOpen() ? 'Play · ' + left + (left === 1 ? ' try left' : ' tries left') : 'Play for fun') + '</button></div>';
@@ -243,14 +244,16 @@
   function miniList() {
     const owned = FT.TYPES.filter((t) => Object.values(S.grid).some((b) => b.type === t));
     if (!owned.length) return '';
-    return '<div class="card"><h3>Mini-games</h3><p class="fine">One per building you own. Three tries each per week; your best medal boosts that building on game day.</p><div class="minis">' + owned.map((t) => {
+    return '<div class="card"><h3>Mini-games</h3><p class="fine">One per building you own, unlocked by its first upgrade. Three tries each per week; your best medal boosts that building on game day.</p><div class="minis">' + owned.map((t) => {
       const m = miniState(t), left = FT.MINI_TRIES - m.tries;
+      if (!FT.miniUnlocked(S.grid, t)) return '<button data-act="mini" data-v="' + t + '" class="locked" disabled><b>' + esc(FT.MINI[t].name) + '</b><em>Locked</em><span>Upgrade the ' + FT.BUILDINGS[t].name + ' to play</span></button>';
       return '<button data-act="mini" data-v="' + t + '"><b>' + esc(FT.MINI[t].name) + '</b><em>' + (m.medal ? '<i class="medal ' + MEDAL_CLASS[m.medal] + '">' + FT.MEDALS[m.medal] + '</i>' : left + ' left') + '</em><span>' + FT.BUILDINGS[t].name + (m.boost && miniOn() ? ' +' + Math.round(m.boost * 100) + '%' : '') + '</span></button>';
     }).join('') + '</div></div>';
   }
   /** guest = the visited city's look when playing in someone else's city: nothing is recorded. */
   function playMini(type, guest) {
     const g = FT.MINI[type];
+    if (!FT.miniUnlocked(guest ? guest.grid : S.grid, type)) return; // games open with the building's first upgrade
     FT.Mini.open({
       game: g.game, title: g.name, building: FT.BUILDINGS[type].name, how: g.how, color: guest ? guest.color : S.color,
       status: () => (guest ? 'You are visiting ' + guest.name + ', so this is just for fun. Nothing is recorded for either of you.' : miniStatus(type)),
@@ -318,7 +321,7 @@
     if (!d) return '';
     const owned = FT.TYPES.filter((t) => Object.values(d.grid).some((b) => b.type === t));
     return '<div class="card"><div class="kicker">Visiting ' + esc(row.name) + '</div><h3>Play their mini-games</h3>' +
-      (owned.length ? '<p class="fine">Tap a building on the map or pick one here. Visitor games are for fun only: no tries used, no boosts earned.</p><div class="minis">' + owned.map((t) => '<button data-act="guestmini" data-v="' + t + '"><b>' + esc(FT.MINI[t].name) + '</b><em>Play</em><span>' + FT.BUILDINGS[t].name + '</span></button>').join('') + '</div>'
+      (owned.length ? '<p class="fine">Tap an upgraded building on the map or pick one here. Visitor games are for fun only: no tries used, no boosts earned.</p><div class="minis">' + owned.map((t) => FT.miniUnlocked(d.grid, t) ? '<button data-act="guestmini" data-v="' + t + '"><b>' + esc(FT.MINI[t].name) + '</b><em>Play</em><span>' + FT.BUILDINGS[t].name + '</span></button>' : '<button class="locked" disabled><b>' + esc(FT.MINI[t].name) + '</b><em>Locked</em><span>Their ' + FT.BUILDINGS[t].name + ' needs an upgrade</span></button>').join('') + '</div>'
         : '<p class="fine">This owner has not built anything yet, so there is nothing to play here.</p>') + '</div>';
   }
   const SETTINGS = [['metro', 'Metro', 'Downtown on every side, growing into a skyline.'], ['mountain', 'Mountain', 'Snow-capped peaks and pine forest behind the stadium, with a lodge.'], ['river', 'Riverside', 'A river with boats running along the front of town.'], ['beach', 'Beachfront', 'Sand, palms and surf on two sides.']];
@@ -520,7 +523,7 @@
       const endDrag = () => { drag = null; };
       cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
       cv.addEventListener('pointerleave', () => { renderer.hover = null; });
-      cv.addEventListener('click', (e) => { if (moved) { moved = false; return; } if (renderer.trip) return; if (visiting != null) { const vr = boardRows().find((x) => x.rid === visiting), vd = vr && districtOf(vr), vk = pick(e); if (vd && vk && vd.grid[vk]) playMini(vd.grid[vk].type, { color: vd.color, name: vr.name }); return; } const k = pick(e); selected = k; setup.confirm = null; if (k && S.grid[k] && S.grid[k].type === 'media') { tab = 'hotmic'; studioGo = 'episodes'; } else if (k) tab = 'build'; render(); });
+      cv.addEventListener('click', (e) => { if (moved) { moved = false; return; } if (renderer.trip) return; if (visiting != null) { const vr = boardRows().find((x) => x.rid === visiting), vd = vr && districtOf(vr), vk = pick(e); if (vd && vk && vd.grid[vk]) playMini(vd.grid[vk].type, { color: vd.color, name: vr.name, grid: vd.grid }); return; } const k = pick(e); selected = k; setup.confirm = null; if (k && S.grid[k] && S.grid[k].type === 'media') { tab = 'hotmic'; studioGo = 'episodes'; } else if (k) tab = 'build'; render(); });
       cv.addEventListener('wheel', (e) => {
         if (document.documentElement.scrollHeight > window.innerHeight + 2) return; // stacked phone layout: let the page scroll
         e.preventDefault(); const b = cv.getBoundingClientRect();
@@ -979,7 +982,7 @@
     },
     railreply(v, el) { lact({ a: 'railReply', with: +v, accept: el.dataset.accept === '1' }); },
     railcancel(v) { lact({ a: 'railCancel', with: +v }); },
-    guestmini(v) { const row = boardRows().find((x) => x.rid === visiting), d = row && districtOf(row); if (d) playMini(v, { color: d.color, name: row.name }); },
+    guestmini(v) { const row = boardRows().find((x) => x.rid === visiting), d = row && districtOf(row); if (d) playMini(v, { color: d.color, name: row.name, grid: d.grid }); },
     customize() { $('#menu').hidden = true; visiting = null; selected = null; tab = 'style'; render(); },
     setcolor(v) { setStyle({ color: v }); },
     setcolor2(v) { setStyle({ color2: v }); },

@@ -339,6 +339,7 @@ function createApp(opts) {
       case 'promo': needOpen(); must(FT.PROMOS[b.v] && FT.PROMOS[b.v].cost <= f.cash, 'That promotion is not available.'); f.promo = b.v; break;
       case 'mini': { // the score is reported by the owner's browser, so the boost is small and the commissioner can turn it off
         needOpen(); must(FT.MINI[b.type] && typeof b.score === 'number' && isFinite(b.score), 'Unknown mini-game.');
+        must(FT.miniUnlocked(f.grid, b.type), 'Upgrade that building once to unlock its mini-game.');
         FT.recordMini(f, b.type, b.score);
         if (lg.settings.miniBoost === false && f.mini[b.type]) f.mini[b.type].boost = 0;
         break;

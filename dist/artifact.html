@@ -218,6 +218,8 @@ p.won { margin: 0; }
 .minis { display: flex; flex-direction: column; gap: 6px; }
 .minis button { background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; text-align: left; display: grid; grid-template-columns: 1fr auto; column-gap: 10px; min-width: 0; }
 .minis button:hover { border-color: var(--muted); }
+.minis button.locked, .minis button:disabled { opacity: .55; cursor: default; }
+.minis button.locked em { color: var(--muted); }
 .minis b { font: 600 17px/1.15 var(--display); text-transform: uppercase; letter-spacing: .03em; }
 .minis em { font: 600 14px var(--display); font-style: normal; color: var(--gold); }
 .minis span { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); }
@@ -1303,6 +1305,9 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
     scouting: { game: 'scout', name: "Scout's Eye", unit: 'of 10', tiers: [5, 7, 9], how: 'Three prospects with three ratings each. Tap the one with the best total before the clock runs out. Ten rounds, each faster.' },
   };
   const MINI_TRIES = 3;
+  const MINI_LEVEL = 2; // a building's mini-game opens with its first upgrade
+  /** True once a building of this type in `grid` has had its first upgrade. */
+  const miniUnlocked = (grid, type) => Object.values(grid || {}).some((b) => b.type === type && b.level >= MINI_LEVEL);
   const MINI_BOOST = [0, 0.04, 0.07, 0.1];
   const MEDALS = ['No medal', 'Bronze', 'Silver', 'Gold'];
   /** 0 = no medal, 1 = bronze, 2 = silver, 3 = gold. */
@@ -1312,10 +1317,10 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
     return m.tiers.filter((t) => (m.lower ? score <= t : score >= t)).length;
   }
   /** Record one counted try. Returns what happened; never throws on a practice run.
-      Needs the building to exist, and stops counting after MINI_TRIES tries a week. */
+      Needs the building upgraded at least once (MINI_LEVEL), and stops counting after MINI_TRIES tries a week. */
   function recordMini(s, type, score) {
     const medal = miniMedal(type, score);
-    const owns = Object.values(s.grid).some((b) => b.type === type);
+    const owns = miniUnlocked(s.grid, type);
     s.mini = s.mini || {};
     const m = s.mini[type] || { tries: 0, medal: 0, boost: 0 };
     if (!MINI[type] || !owns || m.tries >= MINI_TRIES) return { medal, counted: false, best: m.medal, boost: m.boost, triesLeft: Math.max(0, MINI_TRIES - m.tries) };
@@ -1562,7 +1567,7 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
     synergy, effects, forecast, value, build, upgrade, demolish, refund, upgradeStadium, settle, aiTurn,
     nextWeek, playWeek, leaderboard, clamp, slot, matchup, bonusTable, opponentOf, tradeImpact, playerAvg, travelers, attachTravel,
     attachWager, tradeNews, weekStories, FOOTBALL_KINDS, streakAt, railReady, buildRail, linked, wagerOpen, offerWagerSolo, proposeRailSolo, railPriceSolo,
-    TRADE_FEE, WAGER_MIN, WAGER_MAX, RAIL_COST, RAIL_LEVEL, RAIL_MAX, RAIL_RATE, MINI, MINI_TRIES, MINI_BOOST, MEDALS, miniMedal, recordMini,
+    TRADE_FEE, WAGER_MIN, WAGER_MAX, RAIL_COST, RAIL_LEVEL, RAIL_MAX, RAIL_RATE, MINI, MINI_TRIES, MINI_LEVEL, miniUnlocked, MINI_BOOST, MEDALS, miniMedal, recordMini,
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = FT;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -5570,6 +5575,7 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
   }
   function miniCard(type) {
     const g = FT.MINI[type], m = miniState(type), left = FT.MINI_TRIES - m.tries, t = g.tiers;
+    if (!FT.miniUnlocked(S.grid, type)) return '<div class="card minicard locked"><div class="kicker">Mini-game · locked</div><h3 class="minih">' + esc(g.name) + '</h3><p class="fine">' + esc(g.how) + '</p><p class="fine"><b>Unlocks with the first upgrade.</b> Take this ' + esc(FT.BUILDINGS[type].name) + ' to level ' + FT.MINI_LEVEL + ' to play.</p></div>';
     return '<div class="card minicard"><div class="kicker">Mini-game</div><h3 class="minih">' + esc(g.name) + (m.medal ? ' <i class="medal ' + MEDAL_CLASS[m.medal] + '">' + FT.MEDALS[m.medal] + '</i>' : '') + '</h3><p class="fine">' + esc(g.how) + '</p>' +
       '<p class="fine">Bronze ' + t[0] + ', silver ' + t[1] + ', gold ' + t[2] + ' ' + g.unit + (g.lower ? ' or faster' : '') + '. ' + (miniOn() ? 'A medal lifts this building by 4%, 7% or 10% for the next game day.' : 'Your commissioner has medals set to bragging rights only.') + '</p>' +
       '<button class="btn ' + (left > 0 && miniOpen() ? 'primary' : 'ghost') + ' wide" data-act="mini" data-v="' + type + '">' + (left > 0 && miniOpen() ? 'Play · ' + left + (left === 1 ? ' try left' : ' tries left') : 'Play for fun') + '</button></div>';
@@ -5577,14 +5583,16 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
   function miniList() {
     const owned = FT.TYPES.filter((t) => Object.values(S.grid).some((b) => b.type === t));
     if (!owned.length) return '';
-    return '<div class="card"><h3>Mini-games</h3><p class="fine">One per building you own. Three tries each per week; your best medal boosts that building on game day.</p><div class="minis">' + owned.map((t) => {
+    return '<div class="card"><h3>Mini-games</h3><p class="fine">One per building you own, unlocked by its first upgrade. Three tries each per week; your best medal boosts that building on game day.</p><div class="minis">' + owned.map((t) => {
       const m = miniState(t), left = FT.MINI_TRIES - m.tries;
+      if (!FT.miniUnlocked(S.grid, t)) return '<button data-act="mini" data-v="' + t + '" class="locked" disabled><b>' + esc(FT.MINI[t].name) + '</b><em>Locked</em><span>Upgrade the ' + FT.BUILDINGS[t].name + ' to play</span></button>';
       return '<button data-act="mini" data-v="' + t + '"><b>' + esc(FT.MINI[t].name) + '</b><em>' + (m.medal ? '<i class="medal ' + MEDAL_CLASS[m.medal] + '">' + FT.MEDALS[m.medal] + '</i>' : left + ' left') + '</em><span>' + FT.BUILDINGS[t].name + (m.boost && miniOn() ? ' +' + Math.round(m.boost * 100) + '%' : '') + '</span></button>';
     }).join('') + '</div></div>';
   }
   /** guest = the visited city's look when playing in someone else's city: nothing is recorded. */
   function playMini(type, guest) {
     const g = FT.MINI[type];
+    if (!FT.miniUnlocked(guest ? guest.grid : S.grid, type)) return; // games open with the building's first upgrade
     FT.Mini.open({
       game: g.game, title: g.name, building: FT.BUILDINGS[type].name, how: g.how, color: guest ? guest.color : S.color,
       status: () => (guest ? 'You are visiting ' + guest.name + ', so this is just for fun. Nothing is recorded for either of you.' : miniStatus(type)),
@@ -5652,7 +5660,7 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
     if (!d) return '';
     const owned = FT.TYPES.filter((t) => Object.values(d.grid).some((b) => b.type === t));
     return '<div class="card"><div class="kicker">Visiting ' + esc(row.name) + '</div><h3>Play their mini-games</h3>' +
-      (owned.length ? '<p class="fine">Tap a building on the map or pick one here. Visitor games are for fun only: no tries used, no boosts earned.</p><div class="minis">' + owned.map((t) => '<button data-act="guestmini" data-v="' + t + '"><b>' + esc(FT.MINI[t].name) + '</b><em>Play</em><span>' + FT.BUILDINGS[t].name + '</span></button>').join('') + '</div>'
+      (owned.length ? '<p class="fine">Tap an upgraded building on the map or pick one here. Visitor games are for fun only: no tries used, no boosts earned.</p><div class="minis">' + owned.map((t) => FT.miniUnlocked(d.grid, t) ? '<button data-act="guestmini" data-v="' + t + '"><b>' + esc(FT.MINI[t].name) + '</b><em>Play</em><span>' + FT.BUILDINGS[t].name + '</span></button>' : '<button class="locked" disabled><b>' + esc(FT.MINI[t].name) + '</b><em>Locked</em><span>Their ' + FT.BUILDINGS[t].name + ' needs an upgrade</span></button>').join('') + '</div>'
         : '<p class="fine">This owner has not built anything yet, so there is nothing to play here.</p>') + '</div>';
   }
   const SETTINGS = [['metro', 'Metro', 'Downtown on every side, growing into a skyline.'], ['mountain', 'Mountain', 'Snow-capped peaks and pine forest behind the stadium, with a lodge.'], ['river', 'Riverside', 'A river with boats running along the front of town.'], ['beach', 'Beachfront', 'Sand, palms and surf on two sides.']];
@@ -5854,7 +5862,7 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
       const endDrag = () => { drag = null; };
       cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
       cv.addEventListener('pointerleave', () => { renderer.hover = null; });
-      cv.addEventListener('click', (e) => { if (moved) { moved = false; return; } if (renderer.trip) return; if (visiting != null) { const vr = boardRows().find((x) => x.rid === visiting), vd = vr && districtOf(vr), vk = pick(e); if (vd && vk && vd.grid[vk]) playMini(vd.grid[vk].type, { color: vd.color, name: vr.name }); return; } const k = pick(e); selected = k; setup.confirm = null; if (k && S.grid[k] && S.grid[k].type === 'media') { tab = 'hotmic'; studioGo = 'episodes'; } else if (k) tab = 'build'; render(); });
+      cv.addEventListener('click', (e) => { if (moved) { moved = false; return; } if (renderer.trip) return; if (visiting != null) { const vr = boardRows().find((x) => x.rid === visiting), vd = vr && districtOf(vr), vk = pick(e); if (vd && vk && vd.grid[vk]) playMini(vd.grid[vk].type, { color: vd.color, name: vr.name, grid: vd.grid }); return; } const k = pick(e); selected = k; setup.confirm = null; if (k && S.grid[k] && S.grid[k].type === 'media') { tab = 'hotmic'; studioGo = 'episodes'; } else if (k) tab = 'build'; render(); });
       cv.addEventListener('wheel', (e) => {
         if (document.documentElement.scrollHeight > window.innerHeight + 2) return; // stacked phone layout: let the page scroll
         e.preventDefault(); const b = cv.getBoundingClientRect();
@@ -6313,7 +6321,7 @@ tr.me td:first-child { box-shadow: inset 3px 0 0 var(--mint); }
     },
     railreply(v, el) { lact({ a: 'railReply', with: +v, accept: el.dataset.accept === '1' }); },
     railcancel(v) { lact({ a: 'railCancel', with: +v }); },
-    guestmini(v) { const row = boardRows().find((x) => x.rid === visiting), d = row && districtOf(row); if (d) playMini(v, { color: d.color, name: row.name }); },
+    guestmini(v) { const row = boardRows().find((x) => x.rid === visiting), d = row && districtOf(row); if (d) playMini(v, { color: d.color, name: row.name, grid: d.grid }); },
     customize() { $('#menu').hidden = true; visiting = null; selected = null; tab = 'style'; render(); },
     setcolor(v) { setStyle({ color: v }); },
     setcolor2(v) { setStyle({ color2: v }); },

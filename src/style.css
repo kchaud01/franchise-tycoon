@@ -214,6 +214,8 @@ p.won { margin: 0; }
 .minis { display: flex; flex-direction: column; gap: 6px; }
 .minis button { background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; text-align: left; display: grid; grid-template-columns: 1fr auto; column-gap: 10px; min-width: 0; }
 .minis button:hover { border-color: var(--muted); }
+.minis button.locked, .minis button:disabled { opacity: .55; cursor: default; }
+.minis button.locked em { color: var(--muted); }
 .minis b { font: 600 17px/1.15 var(--display); text-transform: uppercase; letter-spacing: .03em; }
 .minis em { font: 600 14px var(--display); font-style: normal; color: var(--gold); }
 .minis span { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); }

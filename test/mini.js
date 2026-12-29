@@ -45,6 +45,8 @@ for (const type of FT.TYPES) {
 const L = FT.demoLeague(1, 9), S = FT.newGame(L, {});
 assert.strictEqual(FT.recordMini(S, 'concessions', 99).counted, false, 'no building, no reward');
 FT.build(S, '0-1', 'concessions');
+assert.strictEqual(FT.recordMini(S, 'concessions', 99).counted, false, 'a level 1 building has no mini-game yet');
+S.cash += 1e7; FT.upgrade(S, '0-1'); assert(FT.miniUnlocked(S.grid, 'concessions'), 'the first upgrade unlocks it');
 const base = FT.effects(S).perCap;
 assert.deepStrictEqual([FT.miniMedal('concessions', 7), FT.miniMedal('concessions', 8), FT.miniMedal('concessions', 14), FT.miniMedal('concessions', 50)], [0, 1, 2, 3]);
 assert.deepStrictEqual([FT.miniMedal('medical', 239), FT.miniMedal('medical', 240), FT.miniMedal('medical', 370)], [0, 1, 3], 'Pocket Read medals');

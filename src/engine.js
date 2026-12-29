@@ -534,6 +534,9 @@
     scouting: { game: 'scout', name: "Scout's Eye", unit: 'of 10', tiers: [5, 7, 9], how: 'Three prospects with three ratings each. Tap the one with the best total before the clock runs out. Ten rounds, each faster.' },
   };
   const MINI_TRIES = 3;
+  const MINI_LEVEL = 2; // a building's mini-game opens with its first upgrade
+  /** True once a building of this type in `grid` has had its first upgrade. */
+  const miniUnlocked = (grid, type) => Object.values(grid || {}).some((b) => b.type === type && b.level >= MINI_LEVEL);
   const MINI_BOOST = [0, 0.04, 0.07, 0.1];
   const MEDALS = ['No medal', 'Bronze', 'Silver', 'Gold'];
   /** 0 = no medal, 1 = bronze, 2 = silver, 3 = gold. */
@@ -543,10 +546,10 @@
     return m.tiers.filter((t) => (m.lower ? score <= t : score >= t)).length;
   }
   /** Record one counted try. Returns what happened; never throws on a practice run.
-      Needs the building to exist, and stops counting after MINI_TRIES tries a week. */
+      Needs the building upgraded at least once (MINI_LEVEL), and stops counting after MINI_TRIES tries a week. */
   function recordMini(s, type, score) {
     const medal = miniMedal(type, score);
-    const owns = Object.values(s.grid).some((b) => b.type === type);
+    const owns = miniUnlocked(s.grid, type);
     s.mini = s.mini || {};
     const m = s.mini[type] || { tries: 0, medal: 0, boost: 0 };
     if (!MINI[type] || !owns || m.tries >= MINI_TRIES) return { medal, counted: false, best: m.medal, boost: m.boost, triesLeft: Math.max(0, MINI_TRIES - m.tries) };
@@ -793,7 +796,7 @@
     synergy, effects, forecast, value, build, upgrade, demolish, refund, upgradeStadium, settle, aiTurn,
     nextWeek, playWeek, leaderboard, clamp, slot, matchup, bonusTable, opponentOf, tradeImpact, playerAvg, travelers, attachTravel,
     attachWager, tradeNews, weekStories, FOOTBALL_KINDS, streakAt, railReady, buildRail, linked, wagerOpen, offerWagerSolo, proposeRailSolo, railPriceSolo,
-    TRADE_FEE, WAGER_MIN, WAGER_MAX, RAIL_COST, RAIL_LEVEL, RAIL_MAX, RAIL_RATE, MINI, MINI_TRIES, MINI_BOOST, MEDALS, miniMedal, recordMini,
+    TRADE_FEE, WAGER_MIN, WAGER_MAX, RAIL_COST, RAIL_LEVEL, RAIL_MAX, RAIL_RATE, MINI, MINI_TRIES, MINI_LEVEL, miniUnlocked, MINI_BOOST, MEDALS, miniMedal, recordMini,
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = FT;
 })(typeof window !== 'undefined' ? window : globalThis);

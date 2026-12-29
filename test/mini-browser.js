@@ -11,6 +11,9 @@ const out = process.argv[2];
   await page.click('[data-act="demo"]');
   await page.evaluate(() => { const S = window.FTApp.state; S.cash = 9e7; ['concessions', 'transit', 'retail', 'suites', 'media', 'fanzone', 'medical', 'scouting'].forEach((t, i) => window.FT.build(S, '0-' + i % 5 === '0-' + i ? '0-' + i : '4-' + (i - 5), t)); document.querySelector('#tab-league').click(); document.querySelector('#tab-game').click(); });
   assert.strictEqual(await page.locator('.minis button').count(), 8, 'one mini-game per owned building');
+  assert.strictEqual(await page.locator('.minis button.locked:disabled').count(), 8, 'level 1 buildings keep their games locked');
+  await page.evaluate(() => { const S = window.FTApp.state; Object.keys(S.grid).forEach((k) => window.FT.upgrade(S, k)); document.querySelector('#tab-league').click(); document.querySelector('#tab-game').click(); });
+  assert.strictEqual(await page.locator('.minis button.locked').count(), 0, 'the first upgrade unlocks every game');
   // every game opens, starts and draws
   for (const t of ['concessions', 'transit', 'retail', 'suites', 'media', 'fanzone', 'medical', 'scouting']) {
     await page.click('.minis [data-v="' + t + '"]');
